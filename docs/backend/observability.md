@@ -1,8 +1,8 @@
 ---
 title: 관측성·성능 측정 환경 (Observability)
 status: Draft
-version: 0.4
-date: 2026-11-17
+version: 0.5
+date: 2026-11-29
 tags: [backend, observability, metrics, tracing, load-test, performance]
 related:
   - "backend/concurrency-and-reliability.md"
@@ -28,15 +28,16 @@ related:
 
 ## 1. 스택
 
-우리 런타임(Spring Boot 4.0)에 이미 붙는 표준 조합. 자체 호스팅 부담 없이 로컬 도커로 띄운다.
+우리 런타임(Spring Boot 4.0)에 이미 붙는 표준 조합. 로컬은 도커 오버레이로, 운영은 EC2 한 대의 compose 로 띄운다(D63, [[cloud-infra]] §4).
 
-| 층 | 도구 | 비고 |
-|---|---|---|
-| **지표** | Spring Boot Actuator + **Micrometer**(Boot 내장) → **Prometheus** scrape → **Grafana** | `/actuator/prometheus` 노출 |
-| **추적** | **Micrometer Tracing** + **OpenTelemetry**(OTLP) → **Tempo** | 요청당 분산 트레이스. ⚠️ Boot 4.0은 `spring-boot-starter-opentelemetry` + `management.opentelemetry.tracing.export.otlp.*` 필요([[003-boot4-tracing-autoconfig-moved\|003]]) |
-| **로그** | 구조화 JSON(Logback) → **Grafana Loki** · trace-id 상관 | §4. AWS 대안 CloudWatch Logs |
-| **DB** | **postgres_exporter** | lock wait·deadlock·트랜잭션·커넥션 |
-| **부하** | **k6** | 시나리오 재현, before/after |
+| 층 | 도구 | 상태 | 비고 |
+|---|---|---|---|
+| **지표** | Spring Boot Actuator + **Micrometer**(Boot 내장) → **Prometheus** scrape → **Grafana** | ✅ 로컬·운영 | `/actuator/prometheus` 노출. 운영 Caddy 는 `/actuator/health` 만 외부 허용. 운영 보존 15일 |
+| **추적** | **Micrometer Tracing** + **OpenTelemetry**(OTLP) → **Tempo** | ✅ 로컬·운영 | 요청당 분산 트레이스. 운영 샘플링 10%, 보존 72시간. ⚠️ Boot 4.0은 `spring-boot-starter-opentelemetry` + `management.opentelemetry.tracing.export.otlp.*` 필요([[003-boot4-tracing-autoconfig-moved\|003]]) |
+| **DB 기록** | 배치 실행·LLM 호출·질의 이벤트를 테이블에 쓰고 Grafana `lia-postgres` 로 조회 | ✅ 로컬·운영 | §1.2·§2(D83) |
+| **로그** | 구조화 JSON(Logback) → **Grafana Loki** · trace-id 상관 | ⬜ 미착수 | §4. 지금은 컨테이너 표준 출력과 배치 로그 파일뿐 |
+| **DB 지표** | **postgres_exporter** | 🟡 로컬만 | lock wait·deadlock·트랜잭션·커넥션. 운영 RDS 는 수집하지 않는다(RDS 기본 지표는 CloudWatch) |
+| **부하** | **k6** | ⬜ 미착수 | 시나리오 재현, before/after(§5) |
 
 **로컬 구성:** 기존 `docker-compose.yml`(Postgres) 위에 `docker-compose.observability.yml` **오버레이** — `prometheus`·`grafana`·`tempo`·`postgres-exporter`. core 는 호스트 bootRun, 계기판은 컨테이너:
 
@@ -45,7 +46,7 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d d
 cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 ```
 
-Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3200`. 설정: `ops/observability/`.
+로컬 Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3200`. 설정: `ops/observability/`. 운영 Grafana 는 EC2 `127.0.0.1:3001` 에만 열리고 SSM 포트 포워딩으로 접속한다(익명 끔, [[ops-manual]] §1.3).
 
 ### 1.1 증분 1 — 구축 범위·상태 (2026-08-18)
 
@@ -55,7 +56,7 @@ Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3
 |---|---|---|
 | Actuator+Micrometer→Prometheus | ✅ | `/actuator/prometheus` 라이브 검증 |
 | Micrometer Tracing→OTel→**Tempo** | ✅ | Jaeger 대신 Grafana-native |
-| postgres-exporter | ✅ | DB lock/tx/conn |
+| postgres-exporter | ✅ 로컬만 | DB lock/tx/conn. 운영 compose 에는 없다 |
 | **오프라인 파이프라인 계측** | ✅ | fetch·normalize·diff·resolve·ingest (§2 live) |
 | Grafana 대시보드(`lia-overview`) | ✅ | 파이프라인 지연·JVM·HTTP. LLM 호출·비용은 `LIA · Token & Cost`, 분석 결과는 `LIA · Requests` 로 안내 |
 | 데모 러너(`@Profile("demo")`) | ✅ | 번들 fixture → normalize→diff, 베이스라인 생성 |
@@ -65,7 +66,7 @@ Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3
 ---
 
 ### 1.2 배치 대시보드·경보 (D63)
-1회성 배치는 Prometheus가 긁지 못하므로 Grafana가 Postgres 데이터 소스 `lia-postgres`로 실행 기록(`ingest_runs`·`ingest_tasks`)을 직접 조회한다. 대시보드 `LIA · Batch`(마지막 실행·성공 후 경과·최근 실행·작업 상태·DEAD 목록·색인 지연·일별 추이 — `lia-batch.json`, 로컬에서도 동작)와 경보 3개(DEAD≥1·26시간 완료 실행 없음·목록 미완주 연속, Discord — `ops/observability/grafana/alerting/`, 운영에서만 마운트). 운영에서 Grafana DB 계정은 `ingest_*` 읽기 전용. 상세: [[cloud-infra]] §4.
+1회성 배치는 Prometheus가 긁지 못하므로 Grafana가 Postgres 데이터 소스 `lia-postgres`로 실행 기록(`ingest_runs`·`ingest_tasks`)을 직접 조회한다. 대시보드 `LIA · Batch`(마지막 실행·성공 후 경과·최근 실행·작업 상태·DEAD 목록·색인 지연·일별 추이 — `lia-batch.json`, 로컬에서도 동작)와 경보 3개(DEAD≥1·26시간 완료 실행 없음·목록 미완주 연속, Discord — `ops/observability/grafana/alerting/`, 운영에서만 마운트). 운영에서 Grafana DB 계정 `grafana_reader` 는 `ingest_*`·`llm_*`·`query_events` 읽기 전용([[cloud-infra]] §2). 상세: [[cloud-infra]] §4. #44 에 적힌 경보 중 `abandoned` 실행·`duplicateKeys`·`malformedRows > 0`·색인 지연 경보는 아직 없다.
 
 ## 2. 도메인 지표 (우리가 실제로 봐야 할 것)
 
@@ -80,8 +81,12 @@ Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3
 | `lia.diff` | timer | — | 대조 순수 CPU |
 | `lia.resolve` | timer | `state` | 해소 지연(명칭매칭+의미검색) |
 | `lia.ingest` | timer | — | 적재 1건 end-to-end |
+| `lia.batch.run` · `lia.batch.task` | timer | `kind` | 배치 실행 한 번 · 작업 하나(D62) |
+| `lia.records.dropped` | counter | `record`·`reason` | 남기지 못한 DB 기록(아래 토큰·비용·질의 이벤트) |
 
-**계획 — 온라인 경로 지연(구현할 때 추가).**
+**운영에서 실제로 쌓이는 범위.** 운영 Prometheus 는 `core:8080` 만 긁는다. 적재 단계(`lia.connector.fetch`·`lia.normalize`·`lia.diff`·`lia.ingest`)와 `lia.batch.*` 는 일회성 `ingest` 컨테이너에서 생기므로 운영 Prometheus 에 남지 않는다. 같은 이름의 span 이 Tempo 에 가고, 실행 결과는 `ingest_runs` 가 기준이다. 운영 지표로 쌓이는 우리 지표는 질의 경로의 `lia.resolve` 와 `lia.records.dropped` 다. `LIA · Overview` 의 파이프라인 패널은 로컬(데모 러너·bootRun 적재)에서 의미가 있다.
+
+**계획 — 온라인 경로 지연(미구현).** 지금은 총 지연을 Boot 기본 `http_server_requests_seconds` 로, 모델 호출을 Spring AI 내장 관측(`gen_ai.client.operation`)과 `llm_calls` 행으로 본다.
 
 | 지표 | 타입 | 태그 | 무엇을 결정하나 |
 |---|---|---|---|
@@ -89,12 +94,11 @@ Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3
 | `lia.translate.latency` | timer | — | 번역기(Haiku) 지연 |
 | `lia.dimension.latency` | timer | `dimension` | 차원별 지연 — 어디서 시간 쓰나 |
 | `lia.rag.retrieve.latency` | timer | `namespace` | 벡터 검색 지연 |
-| `lia.ingest.duration` | timer | — | 적재 배치 시간 |
-
-> **폐지(2026-11-17)** — `lia.analysis.llm.calls` · `lia.analysis.cache.hit`/`.miss` · `lia.analysis.inflight.duplicate`. 이름만 정해 두고 발화하지 않던 hook 이었다. LLM 호출은 지표가 아니라 `llm_calls` 행으로 남기고(목적·모델·토큰·재시도·인용 검증 통과 — D83), **답변 캐시는 두지 않는다** — Layer A 는 배치가 미리 만든 저장본을 읽고(D67·D80, 저장본 유무는 `LIA · Requests` 의 "Layer A 저장본 없음 비율"), Layer B 는 저장하지 않는다(D69). 파사드 `LiaMetrics` 와 Overview 의 해당 패널을 지웠다.
 | `lia.ingest.upsert.conflict` | counter | — | **적재 동시성 신호**(feature 2) |
 | `lia.notify.delivery.lag` | timer | — | 통지 지연 |
-| `lia.notify.duplicate` | counter | — | **정확히 한 번 위반 감지**(feature 3) |
+| `lia.notify.duplicate` | counter | — | **정확히 한 번 위반 감지**(feature 3). 인앱 알림은 `notifications` 의 UNIQUE 가 막는다(D74) — 외부 채널(⑦c) 때 필요 |
+
+> **폐지(2026-11-17)** — `lia.analysis.llm.calls` · `lia.analysis.cache.hit`/`.miss` · `lia.analysis.inflight.duplicate`. 이름만 정해 두고 발화하지 않던 hook 이었다. LLM 호출은 지표가 아니라 `llm_calls` 행으로 남기고(목적·모델·토큰·재시도·인용 검증 통과 — D83), **답변 캐시는 두지 않는다** — Layer A 는 배치가 미리 만든 저장본을 읽고(D67·D80, 저장본 유무는 `LIA · Requests` 의 "Layer A 저장본 없음 비율"), Layer B 는 저장하지 않는다(D69). 파사드 `LiaMetrics` 와 Overview 의 해당 패널을 지웠다.
 
 **원칙:** 지표는 *가설을 검증할 수 있게* 태깅한다. "Opus 호출이 많다"가 아니라 "어느 `dimension`의 Opus 호출이 캐시 miss와 함께 늘었나"를 볼 수 있어야 한다.
 
@@ -106,15 +110,15 @@ Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3
 
 ## 3. 트레이싱 — 시간이 어디로 가나
 
-요청 1건의 분산 트레이스:
+요청 1건의 분산 트레이스 — **목표 모양**이다. 지금 생기는 span 은 HTTP 요청, `lia.resolve`, Spring AI 모델 호출(분류 Haiku·임베딩·Layer B Opus)이고, `dispatch` 아래 차원별 span 은 아직 없다.
 
 ```
 POST /analyses
- └─ translate (Haiku)        ← span
+ └─ classify (Haiku)         ← span
  └─ resolve / discover       ← span
  └─ dispatch
-     ├─ SUMMARY (cache)      ← span (짧아야 정상)
-     ├─ DIFF (cache)         ← span
+     ├─ SUMMARY (저장본)      ← span (짧아야 정상)
+     ├─ DIFF (저장본)         ← span
      ├─ IMPACT (RAG→Opus)    ← span (여기가 대개 p99 주범)
      └─ verify (인용검증)     ← span
 ```
@@ -139,7 +143,7 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 | **LLM 호출 구간** | `ChatClient` 호출을 감싼 span (네트워크+큐+추론) | ✅ 별도 span — **"추론 계열"을 나머지와 분리** |
 | **순수 추론**(서버 compute) | 모델이 토큰을 계산하는 시간만 | ❌ 직접 불가 — Anthropic 응답에 server compute 필드 없음 |
 
-**순수 추론 근사 — 스트리밍.** `.stream()`(Spring AI `ChatClient` Flux)을 쓰면 LLM 호출 구간을 둘로 쪼갠다. 최종 응답은 버퍼링해 구조화 JSON으로 돌려주더라도 **내부 스트리밍으로 TTFT를 계측**한다.
+**순수 추론 근사 — 스트리밍(미구현).** `.stream()`(Spring AI `ChatClient` Flux)을 쓰면 LLM 호출 구간을 둘로 쪼갠다. 최종 응답은 버퍼링해 구조화 JSON으로 돌려주더라도 **내부 스트리밍으로 TTFT를 계측**한다.
 
 - **TTFT**(첫 토큰까지) ≈ 네트워크 + 큐 + **prefill**(프롬프트 처리)
 - **생성 시간**(첫~마지막 토큰) ≈ 실제 토큰 생성. `생성시간 / output_tokens` = **토큰/초 처리량**
@@ -148,7 +152,7 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 > **⚠️ 대기시간 ≠ 추론시간.** single-flight로 99요청이 1계산을 기다리면 그 99개의 *API 지연*은 크지만 *추론은 0*이다 — 그냥 기다린 것. 집계 지표(`query.latency`)만 보면 "느리다"로 오독한다. **`llm.singleflight.wait` span/지표를 `llm.call`과 분리**해야 "기다린 거지 추론이 느린 게 아니다"가 보인다.
 
-**분해용 지표:**
+**분해용 지표(계획 — 미구현):**
 
 | 지표 | 의미 |
 |---|---|
@@ -164,6 +168,8 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 ## 4. 로그 (Logs) — Grafana Loki
 
+> **상태: 미착수(⬜ 증분 2).** 지금 로그는 컨테이너 표준 출력(`docker compose logs core`)과 cron 이 남기는 배치 파일 `/var/log/lia/ingest.log`(logrotate 주 1회·8주 보관)뿐이다. JSON 구조화·trace-id 상관·Grafana 조회·도메인 이벤트 로그는 없다. 아래는 계획이다.
+
 세 기둥에서 로그의 역할은 다르다. **지표**=집계 숫자, **추적**=요청 경로, **로그**=이벤트 원본("무슨 일이 있었나"의 상세). 셋을 **Grafana 한 UI**에서 `trace-id`로 오간다 — Prometheus(지표) · Loki(로그) · Tempo(추적).
 
 **스택.** 구조화 JSON 로그(Logback) → **Loki** 적재 → Grafana 조회. Loki는 로그 *본문*을 색인하지 않고 **라벨만 색인**해 경량이다(ELK/Elasticsearch 대비 운영 부담↓ — 우리 규모엔 이게 맞다). AWS 배포 시 관리형 대안은 CloudWatch Logs.
@@ -177,7 +183,7 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 **운영 로그 · 감사 로그 · 평가 기록 — 분리한다.**
 - **운영 로그**(Loki): 디버깅·성능. 보존 TTL(예: 30일), 휘발.
-- **감사 로그**: 법률 서비스 책임성 — 답변의 인용·모델·프롬프트 버전을 **append-only 영구** 기록. 상세: [[concurrency-and-reliability]] §4 감사 로그.
+- **감사 로그**(미구현): 법률 서비스 책임성 — 답변의 인용·모델·프롬프트 버전을 **append-only 영구** 기록. 상세: [[concurrency-and-reliability]] §4 감사 로그.
 - **평가 기록**(D83): 품질 측정 — DB 에 비동기로 쓰고 일회성 `eval` 컨테이너가 집계한다. 원문은 마스킹한 표본만 30일. 규칙: [[rag-evaluation-framework]] §7.
 
 > **⚠️ D41 — 로그가 최소수집의 뒷문이 되지 않게.** ① 로그에 `userId`·프로필 원본을 남기지 않는다 — **프로필 해시·trace-id만**. ② 자연어 질의 원문에 개인정보가 섞일 수 있다 → 질의 전문을 기본 로깅하지 않거나 마스킹, 보존을 짧게. ③ 감사 로그도 근거·인용만, 개인 식별 최소.
@@ -186,12 +192,14 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 ## 5. 부하 테스트 (k6) — before/after로 증명
 
+> **상태: 미착수.** 시나리오·스크립트·결과가 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
+
 각 동시성 결정은 **가설 → k6 재현 → 지표 확인 → 기법 적용 → 재측정** 루프를 거친다.
 
 | 시나리오 | 재현 | 측정 | 판정 |
 |---|---|---|---|
-| **캐시 스탬피드** | M VU가 **동일 질의**를 동시 발사(미캐시 상태) | `llm_calls` 행 수 vs 요청 수 | 100요청→100호출이면 스탬피드 확정. single-flight 후 100→1이어야 함 |
-| **지속 부하** | 목표 RPS 유지 | `query.latency` p99, `llm_call_costs` 비용 | SLO 내인가 |
+| **동일 요청 스탬피드** | M VU가 **동일 Layer B 질의**를 동시 발사(답변 캐시는 없다 — D69) | `llm_calls` 행 수 vs 요청 수 | 100요청→100호출이면 스탬피드 확정. single-flight 후 100→1이어야 함 |
+| **지속 부하** | 목표 RPS 유지 | `http_server_requests_seconds` p99, `llm_call_costs` 비용 | SLO 내인가 |
 | **적재 중 조회** | 배치 실행 중 조회 병행 | 조회 정확성·`upsert.conflict` | 읽기 일관성·경합 |
 | **알림 팬아웃** | 시행일 도래 이벤트에 대량 구독 | `notify.duplicate`·`delivery.lag` | 정확히 한 번 지켜지나 |
 
@@ -214,10 +222,10 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 ## 7. 단계
 
-1. Actuator + Micrometer + Prometheus 지표 노출(Boot 기본 + 커스텀 4~5개).
-2. `docker-compose.observability.yml` — Prometheus·Grafana·postgres-exporter.
-3. Grafana 대시보드: 지연(p99)·JVM(`LIA · Overview`), 비용은 `LIA · Token & Cost`(D83).
-4. Micrometer Tracing + OTLP → Tempo(요청 트레이스). 구조화 JSON 로그 → **Loki**(trace-id 상관).
-5. k6 스탬피드 시나리오 — 스탬피드 **관측**(기법 적용은 그 다음).
+1. ✅ Actuator + Micrometer + Prometheus 지표 노출(Boot 기본 + 커스텀).
+2. ✅ `docker-compose.observability.yml` — Prometheus·Grafana·Tempo·postgres-exporter(로컬). 운영은 `ops/deploy/docker-compose.prod.yml`(postgres-exporter 없음).
+3. ✅ Grafana 대시보드 4개: `LIA · Overview`(지연·JVM), `LIA · Requests`·`LIA · Token & Cost`(D83), `LIA · Batch`(D63). 배치 경보 3개(Discord).
+4. 🟡 Micrometer Tracing + OTLP → Tempo ✅. 구조화 JSON 로그 → **Loki**(trace-id 상관) ⬜.
+5. ⬜ k6 스탬피드 시나리오 — 스탬피드 **관측**(기법 적용은 그 다음).
 
 > 관측이 서기 전에는 [[concurrency-and-reliability]]의 기법을 **넣지 않는다.** 이 문서가 그 순서를 강제한다.
