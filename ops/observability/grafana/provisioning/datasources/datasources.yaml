@@ -12,7 +12,7 @@ datasources:
     type: tempo
     access: proxy
     url: http://tempo:3200
-  # 배치 실행 기록(ingest_*) — 값은 환경변수로, 로컬·운영이 같은 파일을 쓴다. 운영 계정 grafana_reader 는 ingest_* SELECT 만(cloud-infra §2).
+  # 배치 실행 기록(ingest_*) — 값은 환경변수로, 로컬·운영이 같은 파일을 쓴다. 운영 계정 grafana_reader 는 ingest_*·llm_*·query_events SELECT 만(cloud-infra §2).
   - name: lia-postgres
     uid: lia-postgres
     type: grafana-postgresql-datasource

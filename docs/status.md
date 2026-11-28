@@ -1,7 +1,7 @@
 ---
 title: 프로젝트 현황 · 기술 스펙 · 구현 체크리스트
 status: Living
-date: 2026-11-24
+date: 2026-11-29
 tags: [status, spec, roadmap]
 related: ["ARCHITECTURE.md", "backend/observability.md", "adr/decision-log.md"]
 ---
@@ -18,16 +18,17 @@ related: ["ARCHITECTURE.md", "backend/observability.md", "adr/decision-log.md"]
 
 - ⚡ **비용 인지 설계** — 자연어 질의를 타입 DTO로 번역하는 [Query Planner](components/plan/QueryPlanner.md)로 선계산(Layer A)/요청별 LLM(Layer B)을 분기. 요약·변경점은 배치가 미리 만들어 온라인 Opus 호출 0(D80, 분류 Haiku 는 요청마다 1회). `조문변경여부` 플래그로 분석 대상을 **137 → 6 조문(약 20분의 1)** 으로 축소(주택법 실측).
 - 🔄 **법령 수집 파이프라인** — 국가법령정보 *시행 대기 법령*을 배치 수집·정규화·조문 diff 선계산(운영 백필 시행예정 **877 버전**, 2026-11-15). 오프라인(적재)·온라인(질의) 실행 모드 분리.
-- 📊 **측정 선행 Observability** — Prometheus·Grafana·Tempo(로그 Loki·부하 k6 는 증분 2 계획). single-flight 등 동시성 기법은 **지표로 병목을 증명한 뒤** 적용(speculative 최적화 배제).
+- 📊 **측정 선행 Observability** — 운영 중: Prometheus·Tempo·Grafana 대시보드 4개(Overview·Requests·Token & Cost·Batch), 배치 경보 3개(Discord). LLM 호출·질의 결과는 지표 대신 DB 기록(D83). 로그 Loki·부하 k6 는 미착수. single-flight 등 동시성 기법은 **지표로 병목을 증명한 뒤** 적용(speculative 최적화 배제).
 
 ### 부하 테스트 후 채울 수치 슬롯 (측정 전에는 비워 둔다)
 
 | 항목 | 지표 | 값 |
 |---|---|---|
-| ⚡ 성능 | 분석 캐시 + single-flight: p99 `___`ms → `___`ms (`__`% 개선) | 미측정 |
-| ⚡ 성능 | 중복 LLM 호출 100 → 1 (k6 스탬피드 before/after) | 미측정 |
-| 🔄 파이프라인 | 비동기 이벤트 분산 처리로 QPS `____` 안정화 | 미측정 |
-| 📊 Observability | k6 부하 시나리오 `__`종 · Grafana 대시보드 `__`개 | 미측정 |
+| ⚡ 성능 | 질의 API p99 `___`ms (k6 지속 부하, `http_server_requests_seconds`) | 미측정 |
+| ⚡ 성능 | 동일 Layer B 요청 동시 `N`건 → Opus 호출 `__`회 (k6 스탬피드 — single-flight 도입 판단, [observability](backend/observability.md) §5) | 미측정 |
+| 📊 Observability | k6 부하 시나리오 `__`종 | 미측정 |
+
+> 답변 캐시는 두지 않고(Layer A 선계산 D80, Layer B 미저장 D69) 이벤트 브로커도 없다(D83) — 그래서 캐시 적중률·이벤트 처리량 슬롯은 두지 않는다.
 
 ---
 
@@ -71,7 +72,7 @@ JDK 21이 없어도 `settings.gradle`의 foojay 리졸버가 자동으로 받아
 | `SourceAnalyzer` — 해소 4상태, fail-closed | ✅ |
 | `domain/law` — `Law`·`Article`·`Addendum` | ✅ |
 | `DiffBuilder` — 변경 조문 ↔ 기준선 대조(신설·삭제 확정, `diffVsCurrent`) | ✅ |
-| 관측 환경(증분1) — Actuator·Micrometer→Prometheus·Tracing→Tempo·pg-exporter + 파이프라인 계측 | ✅ |
+| 관측 환경(증분1) — Actuator·Micrometer→Prometheus·Tracing→Tempo·pg-exporter(로컬만) + 파이프라인 계측 | ✅ 운영 Prometheus 는 `core` 만 수집 — 배치 단계 타이머는 운영에서 지표로 남지 않고 Tempo span·`ingest_runs` 로 본다([observability](backend/observability.md) §2) |
 | RAG 평가·회귀 프레임워크(D83) — 1단계: 서비스 경로(`QueryPlanner`→`LawDiscovery`)를 지나는 오프라인 평가 하네스·지표·회귀 게이트, `eval` 프로파일 실행 | 🟡 1단계 ✅(단위·가짜 데이터). 3단계: 정답 세트 초안 39문항·운영 래퍼(`lia eval`) ✅, 정답 세트 검토 ✅(2026-11-20, 운영 데이터 대조), 운영 기준선 ✅(2026-11-21, 이미지 1271e4f — 주제 검색 상위 3 92.9%, 법령 이름 해소 57.1%, 관련 없는 질문 후보 100%; `docs/eval/reports/`). 이후 해소 개선(D87~D89)으로 법령 이름 해소 92.9%(13/14, ed9aa6f), 문항별 결과가 실린 보고서(1dbc40b, 2026-11-22). 2단계 ✅: 호출 기록(`llm_calls`)·대시보드 `LIA · Token & Cost`, 질의 이벤트(`query_events`)·대시보드 `LIA · Requests`. 4·5단계는 남음 |
 | 컴포넌트 클래스 스펙 규약 + 핵심 4종(DiffBuilder·Normalizer·SourceAnalyzer·LawConnector) | ✅ |
 | Law Store — **near-term 구현**(`law_versions` upsert·find·findBaseline, Flyway V1, JdbcClient+JSONB) | ✅ 실 Postgres 통합테스트 통과(Testcontainers 3/3) |

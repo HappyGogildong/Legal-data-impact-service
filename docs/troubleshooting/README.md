@@ -34,8 +34,8 @@ related:
 | 유형 | 1차 감지 신호(계획) | 관련 |
 |---|---|---|
 | 캐시 스탬피드 (중복 LLM 호출) | 같은 질의 동시 요청 수 vs `llm_calls` 행 수 + k6 100:100 | concurrency §1 |
-| Connection Pool starvation | HikariCP `active`/`pending`, `query.latency` p99 | observability §2 |
-| Lock / Deadlock | postgres_exporter `deadlocks`, `ingest.upsert.conflict` | concurrency §2 |
-| GC Pause / Memory | JVM gc pause, heap, `query.latency` p99 | observability §2 |
+| Connection Pool starvation | HikariCP `active`/`pending`, `http_server_requests_seconds` p99 | observability §2 |
+| Lock / Deadlock | postgres_exporter `deadlocks`(로컬만 — 운영 RDS 는 CloudWatch), `ingest.upsert.conflict`(미구현) | concurrency §2 |
+| GC Pause / Memory | JVM gc pause, heap, `http_server_requests_seconds` p99 | observability §2 |
 
 > **측정 선행(D48).** 신호 없이 기법을 넣지 않듯, 사례도 재현·근거 없이 쓰지 않는다. 이 표는 "예상 진단 경로"이지 "발생 기록"이 아니다.

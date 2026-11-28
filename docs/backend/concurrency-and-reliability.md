@@ -1,8 +1,8 @@
 ---
 title: 백엔드 동시성·신뢰성 (Backend Concurrency & Reliability)
 status: Draft
-version: 0.1
-date: 2026-08-14
+version: 0.2
+date: 2026-11-29
 tags: [backend, concurrency, transaction, idempotency, outbox, reliability]
 related:
   - "backend/observability.md"
@@ -21,6 +21,8 @@ related:
 ---
 
 ## 1. 분석 캐시 스탬피드 — Single-Flight
+
+> **상태: 미도입.** 답변 캐시는 두지 않는다(Layer A 선계산 D80, Layer B 미저장 D69) — 해당하는 것은 동시에 들어온 동일 Layer B 요청의 중복 생성뿐이다. 트리거(아래)를 관측하는 k6 시나리오도 아직 없다.
 
 **문제.** 인기 법령에 **완전 동일 질의**(같은 답변 캐시 키 §3.4 — 질문·법령·프로필 모두 동일)가 **미캐시** 상태로 N명 동시에 오면, 같은 Opus 생성이 **N번** 돈다. 비용은 정확히 N배 — ADR-001의 "런타임 LLM 호출이 비용 동인"과 정면으로 충돌한다.
 
@@ -89,6 +91,8 @@ related:
 ---
 
 ## 4. 감사 로그 — 그라운딩 책임성
+
+> **상태: 미구현.** 지금 남는 것은 `query_events`(결과의 모양)와 `llm_calls`(호출·토큰)뿐이고, 답변과 인용은 영구 기록되지 않는다.
 
 **문제.** 법률 정보 서비스는 사후에 *"이 답이 무슨 근거였나"* 를 재현·설명해야 한다(분쟁·규제 대응). 휘발성 운영 로그로는 부족하다.
 
