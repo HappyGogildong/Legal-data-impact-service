@@ -247,6 +247,28 @@ class IngestJobIntegrationTest {
     }
 
     @Test
+    @DisplayName("소진 중 실행이 실패해도 FAILED 기록에 목록 완주 여부가 남는다")
+    void 실패기록_목록완주() {
+        TaskHandler dying = new TaskHandler() {
+            @Override
+            public TaskKind kind() {
+                return TaskKind.SYNC;
+            }
+
+            @Override
+            public void handle(Task task) {
+                throw new AssertionError("워커 사망(테스트)");
+            }
+        };
+
+        assertThrows(IllegalStateException.class,
+                () -> job(LocalDate.of(2026, 7, 1), true, false, 1, dying).run(run()));
+
+        assertEquals(Boolean.TRUE, jdbc.sql("SELECT list_complete FROM ingest_runs WHERE outcome = 'FAILED'")
+                .query(Boolean.class).single());
+    }
+
+    @Test
     @DisplayName("영구 오류는 첫 실패에 바로 격리")
     void 영구오류_즉시격리() {
         feed.head("008888", "WRONG", LocalDate.of(2027, 1, 1)).failFetch("WRONG", new LawApiException("잘못된 MST"));

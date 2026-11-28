@@ -140,8 +140,8 @@ public class IngestJob {
         long runId = runs.start(command.label());
         Map<String, Integer> counts = new LinkedHashMap<>();
         if (recovered > 0) counts.put("recovered", recovered);
+        Boolean listComplete = null;
         try {
-            Boolean listComplete = null;
             switch (command.type()) {
                 case RUN -> {
                     ScanResult discovery = discoverer.discover(command.full(), command.dryRun());
@@ -203,7 +203,7 @@ public class IngestJob {
         } catch (RuntimeException | Error e) {
             log.error("[batch] 실행 {} 실패", runId, e);
             try {
-                runs.finish(runId, RunOutcome.FAILED, null, counts);   // SIGKILL 등으로 여기도 못 오면 다음 실행이 닫는다
+                runs.finish(runId, RunOutcome.FAILED, listComplete, counts);   // SIGKILL 등으로 여기도 못 오면 다음 실행이 닫는다
             } catch (RuntimeException | Error finishFailure) {
                 e.addSuppressed(finishFailure);                        // 원래 실패를 덮지 않는다
             }
