@@ -17,7 +17,7 @@ related: ["backend/observability.md", "adr/decision-log.md", "components/web/Ana
 |---|---|
 | `core/Dockerfile` | 멀티스테이지 — build(JDK 21, `./gradlew bootJar -x test`) → runtime(JRE 21, non-root, curl 헬스체크). |
 | `docker-compose.yml` | `db`(pgvector, healthcheck) + `core`(build, `depends_on: db healthy`, env 오버라이드, healthcheck). `mcp`는 스텁이라 주석. |
-| `docker-compose.observability.yml` | 오버레이 — prometheus·tempo·grafana·postgres-exporter. |
+| `docker-compose.observability.yml` | 오버레이 — prometheus·pushgateway·tempo·grafana·postgres-exporter. |
 | `db/init.sql` | `CREATE EXTENSION vector`만(보장용). `vector_store`=PgVectorStore, `law_versions`=Flyway 소유. |
 | `.github/workflows/ci-core.yml` · `ci-web.yml` | 백엔드 — `core/**`·`api/**` 변경 시 `./gradlew test`(+이미지 빌드 검증). 웹 — `web/**`·`api/**` 변경 시 타입 동기·린트·단위·E2E. 경로 필터로 바뀐 쪽만 돈다. |
 
