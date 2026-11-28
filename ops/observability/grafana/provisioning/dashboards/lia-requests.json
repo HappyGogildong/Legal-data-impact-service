@@ -205,7 +205,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(lia_records_dropped_total{record=\"query_event\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(lia_records_dropped_total{job=\"lia-core\", record=\"query_event\"}[$__range])) or vector(0)",
           "instant": true
         }
       ],
