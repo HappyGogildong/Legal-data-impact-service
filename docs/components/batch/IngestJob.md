@@ -61,7 +61,7 @@ related: ["components/ingest/IngestService.md", "components/index/RAGIndexer.md"
 | `reindex-all` | 시행예정 전체에 `INDEX` 등록 후 소진(임베딩 모델 교체 시) |
 | `requeue-dead` | `DEAD` 작업의 **기존 행**을 `READY`로(`task_id`·시도 이력 유지, 시도 횟수 0) 되돌린 뒤 소진. 되돌아온 `SUMMARIZE`는 이 명령이 처리하지 않고 `run`(요약 켜짐) 또는 `summarize`를 기다린다. `DEAD` `SUMMARIZE`는 격리 작업이라 `summarize`가 다시 등록하지 않는다 — `requeue-dead`로 먼저 풀어야 한다 |
 
-**설정 `lia.batch.index.enabled`**(기본 `true`, env `LIA_BATCH_INDEX_ENABLED`) — `false`면 **`run`(자동 경로)의 워커가 `INDEX`를 가져가지 않는다**. 수집(`SYNC`)·시행 전환·철회는 그대로 돌고, `INDEX`는 `READY`로 남는다(법령 버전당 하나라 무한히 쌓이지 않음). 실행 기록에 `deferred.INDEX`(남은 `READY` `INDEX` 수)를 남기고, 의도된 미룸이라 결과는 `SUCCESS`. 사람이 직접 친 명령(`index`·`reindex-all`·`sync`)은 이 설정과 무관하게 `INDEX`까지 처리한다 — 명령했다면 그게 의도다.
+**설정 `lia.batch.index.enabled`**(기본 `true`, env `LIA_BATCH_INDEX_ENABLED`) — `false`면 **`run`(자동 경로)의 워커가 `INDEX`를 가져가지 않는다**. 수집(`SYNC`)·시행 전환·철회는 그대로 돌고, `INDEX`는 `READY`로 남는다(법령 버전당 하나라 무한히 쌓이지 않음). 실행 기록에 `deferred.INDEX`(이번 실행이 시도하지 않은 `READY` `INDEX` 수 — 이번 실행에서 일시 실패한 것은 `failed` 로 센다)를 남기고, 의도된 미룸이라 결과는 `SUCCESS`. 사람이 직접 친 명령(`index`·`reindex-all`·`sync`)은 이 설정과 무관하게 `INDEX`까지 처리한다 — 명령했다면 그게 의도다.
 - 꺼 둔 동안: `TRANSITION`·`PURGE`의 색인 제거는 계속된다(삭제만 — 임베딩 비용 없음) → "시행예정 색인에는 시행예정 버전만" 불변식 유지. 대신 새·바뀐 법령은 검색 색인에 반영되지 않는다(정확 조회는 정본이라 영향 없음). "색인 지연" 신호로 보인다.
 - 플래그(`run --no-index`) 대신 설정인 이유: 정기 실행(cron) 줄을 고치지 않고 켜고 끈다.
 
@@ -140,7 +140,7 @@ CREATE INDEX ingest_task_attempts_task ON ingest_task_attempts (task_id);
 4. **등록** — `Discoverer`(명령에 따라 생략·대체: `sync`·`reindex-all`·`summarize`·`requeue-dead`는 해당 작업만 등록, `index`는 등록 없음). `--dry-run`은 여기서 기록 후 종료.
 5. **소진** — 워커 풀이 작업을 처리한다. 실행 중에 생긴 작업(SYNC → INDEX, TRANSITION → SYNC)도 같은 실행에서 처리한다. 워커는 가져갈 작업이 없어도 **진행 중인 작업이 남아 있으면** 잠시 기다렸다 다시 가져가고(그 작업이 새 작업을 만들 수 있으므로), **가져갈 작업도 진행 중인 작업도 없을 때** 종료한다.
    - `run`(드라이런 아님)은 소진 뒤 끝 단계로 `notify`를 부른다 — 오늘 동기화된 시행예정본까지 — 그날 시행 전환된 버전도 포함해 — 보고 구독 알림을 만들고 `notified`를 기록한다(D74). 이 단계가 실패해도 수집은 이미 끝났으므로 실행 결과(SUCCESS·PARTIAL)는 바꾸지 않고 로그(`[batch] 구독 알림 생성 실패`, 내용 없이)와 `notify.failed = 1` 만 남긴다. 다음 실행이 보충한다. `notify` 단독 명령은 실패를 그대로 던진다.
-6. **기록** — 건수·결과·`list_complete`·종료 시각을 `ingest_runs`에. 예외로 끝나도 `FAILED`로 기록한 뒤 전파한다. 잠금 해제.
+6. **기록** — 건수·결과·`list_complete`·종료 시각을 `ingest_runs`에. 예외로 끝나도 `FAILED`로 기록한 뒤 전파한다(그때까지 판정한 `list_complete` 포함). 잠금 해제.
 
 ## 탐색 분류 규칙
 **목록에 있는 법령**(`lawId`, 시행일, `MST`)
@@ -276,10 +276,10 @@ CREATE INDEX ingest_task_attempts_task ON ingest_task_attempts (task_id);
 |---|---|
 | **`ingest_runs` (기준 출처)** | 실행별 결과·건수·소요 시간. Grafana가 Postgres 데이터 소스로 직접 조회 |
 | **`ingest_task_attempts`** | 작업별 시도마다 실행·시각·결과·오류 — 격리 작업이 *왜* 실패했는지(로그는 컨테이너와 함께 사라짐) |
-| 트레이스(OTLP push → Tempo) | 실행 span 아래 작업 span(`kind` 태그), 그 아래 기존 `lia.ingest`·`lia.normalize`·`lia.diff` |
+| 트레이스(OTLP push → Tempo) | 실행 span 아래 작업 span(`kind` 태그 — 워커 스레드로 실행 span 을 부모로 넘긴다), 그 아래 기존 `lia.ingest`·`lia.normalize`·`lia.diff` |
 | 구조화 로그 | 작업마다 한 줄: 종류·법령·결과·소요 시간·오류 |
 
-Pushgateway는 두지 않는다. **신호:** `DEAD ≥ 1` · 마지막 성공 실행이 26시간 넘게 없음 · 목록 미완주 연속 · `abandoned` 실행 · 가장 오래된 `READY`의 나이 · 색인 지연(`READY` `INDEX` 수 = `deferred.INDEX`, 색인을 꺼 두면 늘어남).
+지표는 Pushgateway 로 밀어 넣는다([[observability]] §2 — 실행별 값으로만 읽는다). **신호:** `DEAD ≥ 1` · 마지막 성공 실행이 26시간 넘게 없음 · 목록 미완주 연속 · `abandoned` 실행 · 가장 오래된 `READY`의 나이 · 색인 지연(`READY` `INDEX` 수, 색인을 꺼 두면 늘어남 — 실행 기록의 `deferred.INDEX` 는 그중 이번 실행이 시도하지 않은 것).
 
 ## Invariants
 - 한 시점에 배치는 **하나만** 돈다(advisory lock).

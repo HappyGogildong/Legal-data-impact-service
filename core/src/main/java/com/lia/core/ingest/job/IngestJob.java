@@ -140,8 +140,8 @@ public class IngestJob {
         long runId = runs.start(command.label());
         Map<String, Integer> counts = new LinkedHashMap<>();
         if (recovered > 0) counts.put("recovered", recovered);
+        Boolean listComplete = null;
         try {
-            Boolean listComplete = null;
             switch (command.type()) {
                 case RUN -> {
                     ScanResult discovery = discoverer.discover(command.full(), command.dryRun());
@@ -189,8 +189,8 @@ public class IngestJob {
             counts.put("done", drained[0]);
             counts.put("failed", drained[1]);
             counts.put("dead", drained[2]);
-            counts.put("deferred.INDEX", queue.countReady(TaskKind.INDEX));   // 색인 지연 — 미룬 것은 결과에 넣지 않는다
-            counts.put("deferred.SUMMARIZE", queue.countReady(TaskKind.SUMMARIZE));
+            counts.put("deferred.INDEX", queue.countDeferred(TaskKind.INDEX, runId));   // 색인 지연 — 미룬 것은 결과에 넣지 않는다
+            counts.put("deferred.SUMMARIZE", queue.countDeferred(TaskKind.SUMMARIZE, runId));
             if (command.type() == JobCommand.Type.RUN) {   // 끝 단계 — 오늘 동기화된 시행예정본과 그날 시행 전환된 버전까지 보고 알린다(D74)
                 try {
                     counts.put("notified", dueNotifications.createDue(todaySeoul()));
@@ -203,7 +203,7 @@ public class IngestJob {
         } catch (RuntimeException | Error e) {
             log.error("[batch] 실행 {} 실패", runId, e);
             try {
-                runs.finish(runId, RunOutcome.FAILED, null, counts);   // SIGKILL 등으로 여기도 못 오면 다음 실행이 닫는다
+                runs.finish(runId, RunOutcome.FAILED, listComplete, counts);   // SIGKILL 등으로 여기도 못 오면 다음 실행이 닫는다
             } catch (RuntimeException | Error finishFailure) {
                 e.addSuppressed(finishFailure);                        // 원래 실패를 덮지 않는다
             }
@@ -293,12 +293,13 @@ public class IngestJob {
         AtomicBoolean aborted = new AtomicBoolean();
         Object claimLock = new Object();
 
+        Observation runObservation = observations.getCurrentObservation();   // 워커 스레드엔 현재 관측이 없다 — 작업 span 의 부모로 넘긴다
         ExecutorService pool = Executors.newFixedThreadPool(workers);
         CompletionService<Void> completed = new ExecutorCompletionService<>(pool);
         try {
             for (int i = 0; i < workers; i++) {
-                completed.submit(
-                        () -> workLoop(runId, kinds, busy, inFlight, claimLock, aborted, done, failed, dead), null);
+                completed.submit(() -> workLoop(runId, runObservation, kinds, busy, inFlight, claimLock, aborted,
+                        done, failed, dead), null);
             }
             for (int i = 0; i < workers; i++) {
                 completed.take().get();   // 먼저 끝난(또는 죽은) 워커부터 — 실패는 바로 finally 의 중단으로
@@ -327,8 +328,9 @@ public class IngestJob {
         }
     }
 
-    private void workLoop(long runId, Set<TaskKind> kinds, Set<String> busy, AtomicInteger inFlight, Object claimLock,
-                          AtomicBoolean aborted, AtomicInteger done, AtomicInteger failed, AtomicInteger dead) {
+    private void workLoop(long runId, Observation runObservation, Set<TaskKind> kinds, Set<String> busy,
+                          AtomicInteger inFlight, Object claimLock, AtomicBoolean aborted, AtomicInteger done,
+                          AtomicInteger failed, AtomicInteger dead) {
         while (!stopping && !aborted.get()) {
             Optional<Task> claimed;
             synchronized (claimLock) {
@@ -346,6 +348,7 @@ public class IngestJob {
             Task task = claimed.get();
             try {
                 Observation.createNotStarted(Obs.BATCH_TASK, observations)
+                        .parentObservation(runObservation)
                         .lowCardinalityKeyValue(Obs.TAG_KIND, task.kind().name())
                         .observe(() -> handlers.get(task.kind()).handle(task));
                 if (queue.complete(task, runId)) {

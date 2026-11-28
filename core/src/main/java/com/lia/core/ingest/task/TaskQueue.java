@@ -83,7 +83,19 @@ public class TaskQueue {
                 .optional();
     }
 
-    /** 그 종류의 READY 작업 수 — 미룬 색인(deferred.INDEX) 집계. */
+    /** 이번 실행이 시도하지 않은 READY 작업 수 — 미룬 작업(deferred.*) 집계. 이번 실행의 일시 실패는 failed 로 이미 센다. */
+    public int countDeferred(TaskKind kind, long runId) {
+        return jdbc.sql("""
+                SELECT count(*) FROM ingest_tasks
+                WHERE status = 'READY' AND kind = :kind AND last_attempt_run IS DISTINCT FROM :runId
+                """)
+                .param("kind", kind.name())
+                .param("runId", runId)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** 그 종류의 READY 작업 수 — 종료 신호로 멈춰 남은 작업이 있는지(실행 결과 판정). */
     public int countReady(TaskKind kind) {
         return jdbc.sql("SELECT count(*) FROM ingest_tasks WHERE status = 'READY' AND kind = :kind")
                 .param("kind", kind.name())

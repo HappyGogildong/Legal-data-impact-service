@@ -81,7 +81,7 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 | `lia.diff` | timer | — | 대조 순수 CPU |
 | `lia.resolve` | timer | `state` | 해소 지연(명칭매칭+의미검색) |
 | `lia.ingest` | timer | — | 적재 1건 end-to-end |
-| `lia.batch.run` · `lia.batch.task` | timer | `kind` | 배치 실행 한 번 · 작업 하나(D62) |
+| `lia.batch.run` · `lia.batch.task` | timer | `kind` | 배치 실행 한 번 · 작업 하나(D62). 작업 span 은 워커 스레드에서도 실행 span 의 자식 |
 | `lia.records.dropped` | counter | `record`·`reason` | 남기지 못한 DB 기록(아래 토큰·비용·질의 이벤트) |
 
 **배치 지표 — Pushgateway.** 적재 단계(`lia.connector.fetch`·`lia.normalize`·`lia.diff`·`lia.ingest`)와 `lia.batch.*` 는 일회성 `ingest` 컨테이너에서 생겨 Prometheus 가 긁을 틈이 없다. 그래서 batch 프로파일이 Boot 내장 `PrometheusPushGatewayManager` 로 30초마다, 그리고 종료할 때 Pushgateway 에 `job=lia-ingest` 로 밀어 넣고(`shutdown-operation: put` — 다음 실행이 덮어쓸 때까지 마지막 값이 남는다), Prometheus 가 `honor_labels` 로 긁는다. 지표 이름은 `core` 에서 긁은 것과 같다.
