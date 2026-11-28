@@ -174,6 +174,19 @@ class TaskQueueIntegrationTest {
     }
 
     @Test
+    @DisplayName("미룬 작업 수는 이번 실행이 시도한 READY 를 빼고 센다 — 일시 실패는 failed 로 이미 세어진다")
+    void 미룬작업_이번실행시도_제외() {
+        long run1 = runs.start("run");
+        queue.enqueue(TaskKind.INDEX, "A", EF, null);
+        queue.enqueue(TaskKind.INDEX, "B", EF, null);
+        Task tried = queue.claim(run1, Set.of(), Set.of(TaskKind.INDEX)).orElseThrow();
+        assertEquals(TaskStatus.READY, queue.fail(tried, run1, false, TIMEOUT).orElseThrow());
+
+        assertEquals(1, queue.countDeferred(TaskKind.INDEX, run1));
+        assertEquals(2, queue.countDeferred(TaskKind.INDEX, runs.start("run")));
+    }
+
+    @Test
     @DisplayName("실행당 1회 — 이번 실행에서 실패한 작업은 다시 안 잡히고 다음 실행에서 잡힌다")
     void 실행당1회() {
         long run1 = runs.start("run");

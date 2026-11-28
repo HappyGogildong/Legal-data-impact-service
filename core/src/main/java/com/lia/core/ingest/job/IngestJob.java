@@ -189,8 +189,8 @@ public class IngestJob {
             counts.put("done", drained[0]);
             counts.put("failed", drained[1]);
             counts.put("dead", drained[2]);
-            counts.put("deferred.INDEX", queue.countReady(TaskKind.INDEX));   // 색인 지연 — 미룬 것은 결과에 넣지 않는다
-            counts.put("deferred.SUMMARIZE", queue.countReady(TaskKind.SUMMARIZE));
+            counts.put("deferred.INDEX", queue.countDeferred(TaskKind.INDEX, runId));   // 색인 지연 — 미룬 것은 결과에 넣지 않는다
+            counts.put("deferred.SUMMARIZE", queue.countDeferred(TaskKind.SUMMARIZE, runId));
             if (command.type() == JobCommand.Type.RUN) {   // 끝 단계 — 오늘 동기화된 시행예정본과 그날 시행 전환된 버전까지 보고 알린다(D74)
                 try {
                     counts.put("notified", dueNotifications.createDue(todaySeoul()));
