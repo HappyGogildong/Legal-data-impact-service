@@ -193,13 +193,23 @@ sudo /opt/lia/ops/deploy/lia up <커밋 SHA>    # Parameter Store → 환경변�
 | 일별 추이 | 결과별 실행 수·처리 건수 | `ingest_runs` |
 | 마지막 실행 지표 | 푸시 후 경과(26시간 기준선)·실행 소요 시간·기록 누락·작업 종류별 처리 수와 평균 소요·적재 단계별 평균 지연 | Prometheus `job=lia-ingest`(Pushgateway, [[observability]] §2) |
 
-**경보 3개** (Grafana 관리, `ops/observability/grafana/alerting/lia-batch-alerts.yaml`)
+**경보 11개** (Grafana 관리, `ops/observability/grafana/alerting/lia-alerts.yaml` — 그룹 `lia-batch` 5분·`lia-service` 1분 평가, 모두 Discord)
 
 | 경보 | 조건 | 의미 |
 |---|---|---|
 | 격리 작업 발생 | `DEAD ≥ 1` | 사람이 원인을 보고 `requeue-dead` 여부 판단 |
 | 완료된 정기 실행 없음 | 끝까지 돈 `run`(SUCCESS·PARTIAL) 후 **26시간** 초과, 한 번도 없으면 발동 | 배치 실패·cron 미동작·잠금이 쥔 채 멈춤을 모두 잡는다. 격리 1건으로 PARTIAL 이 이어져도 이 경보까지 겹쳐 울리지 않게 PARTIAL 도 완료로 센다 |
 | 목록 미완주 연속 | 최근 `run` 2회 연속 `list_complete=false` | 국가법령정보 API 이상, 사라짐 판정이 계속 미뤄짐 |
+| 비정상 종료된 실행 | 26시간 안에 다음 실행이 닫은 실행(`counts.abandoned`) ≥ 1 | 강제 종료·OOM·호스트 재시작 |
+| 목록 이상 행 | 마지막 정기 실행의 `malformedRows` ≥ 1 | 그 실행은 목록 미완주로 처리됐다 — 원천 응답 형식 확인. 같은 시행일 공포본 병합(`mergedKeys`, D85)은 정상이라 경보가 아니다 |
+| 색인 지연 | 가장 오래 기다린 READY `INDEX` 가 **48시간** 초과(정기 실행 두 번) | 임베딩 API 오류·색인 꺼짐 |
+| 수집 대상 다운 | `up{job=~"lia-core\|pushgateway"} == 0` 2분 | `core`·Pushgateway 가 죽었거나 수집이 막힘. 데이터 없음도 경보 |
+| API 5xx 비율 | 15분 5xx 비율 > 5%, 요청 20건 이상일 때만(actuator 제외) | 한두 건으로 울리지 않게 최소 건수. Prometheus 의 actuator 수집은 분자·분모에서 뺀다 |
+| API 지연 p99 | 분석·재생성을 뺀 API 의 p99 > **2초** 10분 | 분석은 Opus 호출로 수십 초가 정상이라 뺀다. 지연 분포는 SLO 버킷(100ms~120s) |
+| 호출 기록·질의 이벤트 누락 | `core` 1시간 증가 + 마지막 배치 실행 값 > 0 | `llm_calls`·`query_events` 를 남기지 못함. 배치 값은 다음 실행까지 남아 그동안 울린 채로 있다 |
+| 배치 지표 푸시 끊김 | 마지막 푸시 후 **26시간** 초과 | 배치가 안 돌았거나 푸시만 실패. Pushgateway 가 죽은 경우는 "수집 대상 다운"이 잡는다 |
+
+LLM 비용 경보는 두지 않는다 — 달러 비용은 Anthropic 콘솔에서 보고, 서비스는 토큰 사용량만 잰다(`llm_prices` 비어 있음이 정상).
 
 - 알림 채널은 **Discord 웹훅** 하나(`$DISCORD_WEBHOOK_URL`). 경보 파일은 `provisioning` 폴더 **밖**에 두고 **운영 compose에서만** 마운트한다 — 로컬은 `provisioning`을 통째로 마운트하는데 웹훅이 없어 계속 실패로 뜨기 때문. 운영 compose는 `provisioning`의 하위 폴더를 따로 마운트한다(통째로 읽기 전용 마운트하면 그 안에 `alerting` 마운트 지점을 만들지 못해 Grafana 컨테이너가 뜨지 않는다).
 - **한계** — Grafana 자체가 죽으면 경보도 울리지 않는다(같은 EC2에 둔 대가).
@@ -217,7 +227,7 @@ sudo /opt/lia/ops/deploy/lia up <커밋 SHA>    # Parameter Store → 환경변�
 |---|---|
 | 이미지·CI | `core/Dockerfile`(`--platform=$BUILDPLATFORM`) · `.github/workflows/ci-core.yml`(main 병합 시 buildx arm64·amd64 → GHCR push, PR은 빌드만) |
 | 운영 배포 | `ops/deploy/`: `docker-compose.prod.yml` · `Caddyfile` · `prod.env` · `lia`(래퍼 — `up <tag>`·`ingest <args>`·`ps`·`logs <서비스>`, 현재 태그는 `.image-tag`에 기록·커밋 안 함) · `bootstrap.sh` · `prometheus.prod.yml` · `tempo.prod.yaml` · `crontab` · `logrotate.conf` · `README.md` |
-| 관측 | 데이터 소스 `lia-postgres` · `lia-batch.json` · `ops/observability/grafana/alerting/`(Discord 연락처·정책·규칙 3개, 운영에서만 마운트) · 로컬 관측 compose의 Grafana DB 환경변수 |
+| 관측 | 데이터 소스 `lia-postgres` · `lia-batch.json` · `ops/observability/grafana/alerting/`(Discord 연락처·정책·규칙 11개, 운영에서만 마운트) · 로컬 관측 compose의 Grafana DB 환경변수 |
 | 소셜 로그인 | `OAuthClientRegistrationConfig`(`lia.oauth.*` → client-id 가 있는 provider 만) · `GET /api/v1/auth/providers` · 웹 S07 — D78 |
 | 문서 | 이 문서 · [[deployment]] 후속 절 연결 · [[observability]] 배치 대시보드 · D63 · status · mkdocs 목차 |
 
@@ -268,7 +278,7 @@ AWS 리소스는 계정 소유자가 직접 만든다(자격증명·비용). 운
 
 ### 검증 (구현 단계)
 - **로컬 관측 스택** — Grafana API로 `lia-postgres` 연결 상태, `LIA · Batch` 로드, 패널 쿼리가 로컬 DB의 실행 기록(샘플 데이터)에 결과를 내는지.
-- **경보 프로비저닝** — 가짜 웹훅으로 Grafana를 띄워 규칙 3개 로드 확인.
+- **경보 프로비저닝** — 가짜 웹훅으로 Grafana를 띄워 규칙 11개가 오류 없이 평가되는지 확인(2026-11-29: 로컬 데이터로 "완료된 정기 실행 없음"·"색인 지연" 발동, 컨테이너 `core:8080` 대상 다운 대기, 나머지 정상).
 - **형식** — 운영 compose `docker compose config`(더미 환경변수) · `caddy validate` · 스크립트 `bash -n`.
 - **CI** — 병합 후 GHCR에 arm64·amd64 매니페스트 확인.
 

@@ -66,7 +66,7 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 ---
 
 ### 1.2 배치 대시보드·경보 (D63)
-1회성 배치는 Prometheus가 긁지 못하므로 Grafana가 Postgres 데이터 소스 `lia-postgres`로 실행 기록(`ingest_runs`·`ingest_tasks`)을 직접 조회한다. 대시보드 `LIA · Batch`(마지막 실행·성공 후 경과·최근 실행·작업 상태·DEAD 목록·색인 지연·일별 추이 — `lia-batch.json`, 로컬에서도 동작)와 경보 3개(DEAD≥1·26시간 완료 실행 없음·목록 미완주 연속, Discord — `ops/observability/grafana/alerting/`, 운영에서만 마운트). 같은 대시보드 아래쪽 "마지막 실행 지표" 줄은 Prometheus(Pushgateway)로 마지막 실행의 소요 시간·작업 종류별 처리 수와 평균 소요·적재 단계별 평균 지연·기록 누락·푸시 후 경과를 보여 준다(§2). 운영에서 Grafana DB 계정 `grafana_reader` 는 `ingest_*`·`llm_*`·`query_events` 읽기 전용([[cloud-infra]] §2). 상세: [[cloud-infra]] §4. #44 에 적힌 경보 중 `abandoned` 실행·`duplicateKeys`·`malformedRows > 0`·색인 지연 경보는 아직 없다.
+1회성 배치는 Prometheus가 긁지 못하므로 Grafana가 Postgres 데이터 소스 `lia-postgres`로 실행 기록(`ingest_runs`·`ingest_tasks`)을 직접 조회한다. 대시보드 `LIA · Batch`(마지막 실행·성공 후 경과·최근 실행·작업 상태·DEAD 목록·색인 지연·일별 추이 — `lia-batch.json`, 로컬에서도 동작)와 경보(배치 6개 — DEAD≥1·26시간 완료 실행 없음·목록 미완주 연속·비정상 종료·목록 이상 행·색인 지연. 서비스 5개 — 수집 대상 다운·5xx 비율·API 지연 p99·기록 누락·배치 지표 푸시 끊김. Discord — `ops/observability/grafana/alerting/lia-alerts.yaml`, 운영에서만 마운트, 조건은 [[cloud-infra]] §4). 같은 대시보드 아래쪽 "마지막 실행 지표" 줄은 Prometheus(Pushgateway)로 마지막 실행의 소요 시간·작업 종류별 처리 수와 평균 소요·적재 단계별 평균 지연·기록 누락·푸시 후 경과를 보여 준다(§2). 운영에서 Grafana DB 계정 `grafana_reader` 는 `ingest_*`·`llm_*`·`query_events` 읽기 전용([[cloud-infra]] §2). 상세: [[cloud-infra]] §4. #44 에 적힌 경보 중 `abandoned` 실행·`duplicateKeys`·`malformedRows > 0`·색인 지연 경보는 아직 없다.
 
 ## 2. 도메인 지표 (우리가 실제로 봐야 할 것)
 
@@ -229,7 +229,7 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 1. ✅ Actuator + Micrometer + Prometheus 지표 노출(Boot 기본 + 커스텀).
 2. ✅ `docker-compose.observability.yml` — Prometheus·Grafana·Tempo·postgres-exporter(로컬). 운영은 `ops/deploy/docker-compose.prod.yml`(postgres-exporter 없음).
-3. ✅ Grafana 대시보드 4개: `LIA · Overview`(지연·JVM), `LIA · Requests`·`LIA · Token & Cost`(D83), `LIA · Batch`(D63). 배치 경보 3개(Discord).
+3. ✅ Grafana 대시보드 4개: `LIA · Overview`(지연·JVM), `LIA · Requests`·`LIA · Token & Cost`(D83), `LIA · Batch`(D63). 경보 11개(배치 6·서비스 5, Discord).
 4. 🟡 Micrometer Tracing + OTLP → Tempo ✅. 구조화 JSON 로그 → **Loki**(trace-id 상관) ⬜.
 5. ⬜ k6 스탬피드 시나리오 — 스탬피드 **관측**(기법 적용은 그 다음).
 

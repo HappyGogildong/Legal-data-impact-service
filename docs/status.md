@@ -18,7 +18,7 @@ related: ["ARCHITECTURE.md", "backend/observability.md", "adr/decision-log.md"]
 
 - ⚡ **비용 인지 설계** — 자연어 질의를 타입 DTO로 번역하는 [Query Planner](components/plan/QueryPlanner.md)로 선계산(Layer A)/요청별 LLM(Layer B)을 분기. 요약·변경점은 배치가 미리 만들어 온라인 Opus 호출 0(D80, 분류 Haiku 는 요청마다 1회). `조문변경여부` 플래그로 분석 대상을 **137 → 6 조문(약 20분의 1)** 으로 축소(주택법 실측).
 - 🔄 **법령 수집 파이프라인** — 국가법령정보 *시행 대기 법령*을 배치 수집·정규화·조문 diff 선계산(운영 백필 시행예정 **877 버전**, 2026-11-15). 오프라인(적재)·온라인(질의) 실행 모드 분리.
-- 📊 **측정 선행 Observability** — 운영 중: Prometheus·Tempo·Grafana 대시보드 4개(Overview·Requests·Token & Cost·Batch), 배치 경보 3개(Discord). LLM 호출·질의 결과는 지표 대신 DB 기록(D83). 로그 Loki·부하 k6 는 미착수. single-flight 등 동시성 기법은 **지표로 병목을 증명한 뒤** 적용(speculative 최적화 배제).
+- 📊 **측정 선행 Observability** — 운영 중: Prometheus·Tempo·Grafana 대시보드 4개(Overview·Requests·Token & Cost·Batch), 경보 11개(배치 6·서비스 5, Discord). LLM 호출·질의 결과는 지표 대신 DB 기록(D83). 로그 Loki·부하 k6 는 미착수. single-flight 등 동시성 기법은 **지표로 병목을 증명한 뒤** 적용(speculative 최적화 배제).
 
 ### 부하 테스트 후 채울 수치 슬롯 (측정 전에는 비워 둔다)
 
