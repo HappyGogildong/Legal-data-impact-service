@@ -1,7 +1,7 @@
 ---
 title: 관측성·성능 측정 환경 (Observability)
 status: Draft
-version: 0.5
+version: 0.6
 date: 2026-11-29
 tags: [backend, observability, metrics, tracing, load-test, performance]
 related:
@@ -32,17 +32,17 @@ related:
 
 | 층 | 도구 | 상태 | 비고 |
 |---|---|---|---|
-| **지표** | Spring Boot Actuator + **Micrometer**(Boot 내장) → **Prometheus** scrape → **Grafana** | ✅ 로컬·운영 | `/actuator/prometheus` 노출. 운영 Caddy 는 `/actuator/health` 만 외부 허용. 운영 보존 15일 |
+| **지표** | Spring Boot Actuator + **Micrometer**(Boot 내장) → **Prometheus** scrape → **Grafana** | ✅ 로컬·운영 | `/actuator/prometheus` 노출. 운영 Caddy 는 `/actuator/health` 만 외부 허용. 일회성 배치는 **Pushgateway** 로 밀어 넣는다(§2). 운영 보존 15일 |
 | **추적** | **Micrometer Tracing** + **OpenTelemetry**(OTLP) → **Tempo** | ✅ 로컬·운영 | 요청당 분산 트레이스. 운영 샘플링 10%, 보존 72시간. ⚠️ Boot 4.0은 `spring-boot-starter-opentelemetry` + `management.opentelemetry.tracing.export.otlp.*` 필요([[003-boot4-tracing-autoconfig-moved\|003]]) |
 | **DB 기록** | 배치 실행·LLM 호출·질의 이벤트를 테이블에 쓰고 Grafana `lia-postgres` 로 조회 | ✅ 로컬·운영 | §1.2·§2(D83) |
 | **로그** | 구조화 JSON(Logback) → **Grafana Loki** · trace-id 상관 | ⬜ 미착수 | §4. 지금은 컨테이너 표준 출력과 배치 로그 파일뿐 |
 | **DB 지표** | **postgres_exporter** | 🟡 로컬만 | lock wait·deadlock·트랜잭션·커넥션. 운영 RDS 는 수집하지 않는다(RDS 기본 지표는 CloudWatch) |
 | **부하** | **k6** | ⬜ 미착수 | 시나리오 재현, before/after(§5) |
 
-**로컬 구성:** 기존 `docker-compose.yml`(Postgres) 위에 `docker-compose.observability.yml` **오버레이** — `prometheus`·`grafana`·`tempo`·`postgres-exporter`. core 는 호스트 bootRun, 계기판은 컨테이너:
+**로컬 구성:** 기존 `docker-compose.yml`(Postgres) 위에 `docker-compose.observability.yml` **오버레이** — `prometheus`·`pushgateway`·`grafana`·`tempo`·`postgres-exporter`. core 는 호스트 bootRun, 계기판은 컨테이너:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus grafana tempo postgres-exporter
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus pushgateway grafana tempo postgres-exporter
 cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 ```
 
@@ -66,7 +66,7 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 ---
 
 ### 1.2 배치 대시보드·경보 (D63)
-1회성 배치는 Prometheus가 긁지 못하므로 Grafana가 Postgres 데이터 소스 `lia-postgres`로 실행 기록(`ingest_runs`·`ingest_tasks`)을 직접 조회한다. 대시보드 `LIA · Batch`(마지막 실행·성공 후 경과·최근 실행·작업 상태·DEAD 목록·색인 지연·일별 추이 — `lia-batch.json`, 로컬에서도 동작)와 경보 3개(DEAD≥1·26시간 완료 실행 없음·목록 미완주 연속, Discord — `ops/observability/grafana/alerting/`, 운영에서만 마운트). 운영에서 Grafana DB 계정 `grafana_reader` 는 `ingest_*`·`llm_*`·`query_events` 읽기 전용([[cloud-infra]] §2). 상세: [[cloud-infra]] §4. #44 에 적힌 경보 중 `abandoned` 실행·`duplicateKeys`·`malformedRows > 0`·색인 지연 경보는 아직 없다.
+1회성 배치는 Prometheus가 긁지 못하므로 Grafana가 Postgres 데이터 소스 `lia-postgres`로 실행 기록(`ingest_runs`·`ingest_tasks`)을 직접 조회한다. 대시보드 `LIA · Batch`(마지막 실행·성공 후 경과·최근 실행·작업 상태·DEAD 목록·색인 지연·일별 추이 — `lia-batch.json`, 로컬에서도 동작)와 경보 3개(DEAD≥1·26시간 완료 실행 없음·목록 미완주 연속, Discord — `ops/observability/grafana/alerting/`, 운영에서만 마운트). 같은 대시보드 아래쪽 "마지막 실행 지표" 줄은 Prometheus(Pushgateway)로 마지막 실행의 소요 시간·작업 종류별 처리 수와 평균 소요·적재 단계별 평균 지연·기록 누락·푸시 후 경과를 보여 준다(§2). 운영에서 Grafana DB 계정 `grafana_reader` 는 `ingest_*`·`llm_*`·`query_events` 읽기 전용([[cloud-infra]] §2). 상세: [[cloud-infra]] §4. #44 에 적힌 경보 중 `abandoned` 실행·`duplicateKeys`·`malformedRows > 0`·색인 지연 경보는 아직 없다.
 
 ## 2. 도메인 지표 (우리가 실제로 봐야 할 것)
 
@@ -84,7 +84,12 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 | `lia.batch.run` · `lia.batch.task` | timer | `kind` | 배치 실행 한 번 · 작업 하나(D62) |
 | `lia.records.dropped` | counter | `record`·`reason` | 남기지 못한 DB 기록(아래 토큰·비용·질의 이벤트) |
 
-**운영에서 실제로 쌓이는 범위.** 운영 Prometheus 는 `core:8080` 만 긁는다. 적재 단계(`lia.connector.fetch`·`lia.normalize`·`lia.diff`·`lia.ingest`)와 `lia.batch.*` 는 일회성 `ingest` 컨테이너에서 생기므로 운영 Prometheus 에 남지 않는다. 같은 이름의 span 이 Tempo 에 가고, 실행 결과는 `ingest_runs` 가 기준이다. 운영 지표로 쌓이는 우리 지표는 질의 경로의 `lia.resolve` 와 `lia.records.dropped` 다. `LIA · Overview` 의 파이프라인 패널은 로컬(데모 러너·bootRun 적재)에서 의미가 있다.
+**배치 지표 — Pushgateway.** 적재 단계(`lia.connector.fetch`·`lia.normalize`·`lia.diff`·`lia.ingest`)와 `lia.batch.*` 는 일회성 `ingest` 컨테이너에서 생겨 Prometheus 가 긁을 틈이 없다. 그래서 batch 프로파일이 Boot 내장 `PrometheusPushGatewayManager` 로 30초마다, 그리고 종료할 때 Pushgateway 에 `job=lia-ingest` 로 밀어 넣고(`shutdown-operation: put` — 다음 실행이 덮어쓸 때까지 마지막 값이 남는다), Prometheus 가 `honor_labels` 로 긁는다. 지표 이름은 `core` 에서 긁은 것과 같다.
+- **실행별 값으로만 읽는다.** 실행마다 프로세스가 새로 떠 카운터가 0부터 다시 센다. 새 값이 이전보다 크면 Prometheus 가 리셋을 알아채지 못해 실행을 넘는 `rate()`·`increase()` 는 틀린다(2026-11-29 실측 — 실제 3건이 1.1로). 패널은 마지막 실행의 `sum/count` 로 계산하고, 여러 실행의 누적은 `ingest_runs` 로 본다.
+- **신선도는 `push_time_seconds`.** Pushgateway 는 마지막 값을 계속 내주므로 "지표 푸시 후 경과" 패널로 오래된 값인지 본다.
+- **푸시가 실패해도 배치는 계속한다.** Pushgateway 가 없으면 연결 실패 예외가 로그에 남을 뿐 실행 결과·종료 코드는 그대로다(2026-11-29 로컬 확인).
+- 배치 트레이스는 샘플링 100%(운영 compose `ingest`). 하루 한 번 실행이라 10% 로 두면 거의 남지 않는다.
+- 배치도 JVM 지표를 같은 이름으로 밀어 넣으므로 `core` 를 보는 패널은 `job="lia-core"` 로 거른다. `LIA · Overview` 는 질의 경로의 `lia.resolve` 와 `core` 의 JVM·HTTP 만 보여 준다. 로컬 데모 러너(`demo` 프로파일)의 적재 지표는 `core` 에서 나오므로 Explore 에서 본다.
 
 **계획 — 온라인 경로 지연(미구현).** 지금은 총 지연을 Boot 기본 `http_server_requests_seconds` 로, 모델 호출을 Spring AI 내장 관측(`gen_ai.client.operation`)과 `llm_calls` 행으로 본다.
 

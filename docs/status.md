@@ -72,7 +72,7 @@ JDK 21이 없어도 `settings.gradle`의 foojay 리졸버가 자동으로 받아
 | `SourceAnalyzer` — 해소 4상태, fail-closed | ✅ |
 | `domain/law` — `Law`·`Article`·`Addendum` | ✅ |
 | `DiffBuilder` — 변경 조문 ↔ 기준선 대조(신설·삭제 확정, `diffVsCurrent`) | ✅ |
-| 관측 환경(증분1) — Actuator·Micrometer→Prometheus·Tracing→Tempo·pg-exporter(로컬만) + 파이프라인 계측 | ✅ 운영 Prometheus 는 `core` 만 수집 — 배치 단계 타이머는 운영에서 지표로 남지 않고 Tempo span·`ingest_runs` 로 본다([observability](backend/observability.md) §2) |
+| 관측 환경(증분1) — Actuator·Micrometer→Prometheus·Tracing→Tempo·pg-exporter(로컬만) + 파이프라인 계측 | ✅ 일회성 배치 지표는 Pushgateway 로 밀어 넣어 `LIA · Batch` "마지막 실행 지표"에서 본다(2026-11-29, [observability](backend/observability.md) §2) |
 | RAG 평가·회귀 프레임워크(D83) — 1단계: 서비스 경로(`QueryPlanner`→`LawDiscovery`)를 지나는 오프라인 평가 하네스·지표·회귀 게이트, `eval` 프로파일 실행 | 🟡 1단계 ✅(단위·가짜 데이터). 3단계: 정답 세트 초안 39문항·운영 래퍼(`lia eval`) ✅, 정답 세트 검토 ✅(2026-11-20, 운영 데이터 대조), 운영 기준선 ✅(2026-11-21, 이미지 1271e4f — 주제 검색 상위 3 92.9%, 법령 이름 해소 57.1%, 관련 없는 질문 후보 100%; `docs/eval/reports/`). 이후 해소 개선(D87~D89)으로 법령 이름 해소 92.9%(13/14, ed9aa6f), 문항별 결과가 실린 보고서(1dbc40b, 2026-11-22). 2단계 ✅: 호출 기록(`llm_calls`)·대시보드 `LIA · Token & Cost`, 질의 이벤트(`query_events`)·대시보드 `LIA · Requests`. 4·5단계는 남음 |
 | 컴포넌트 클래스 스펙 규약 + 핵심 4종(DiffBuilder·Normalizer·SourceAnalyzer·LawConnector) | ✅ |
 | Law Store — **near-term 구현**(`law_versions` upsert·find·findBaseline, Flyway V1, JdbcClient+JSONB) | ✅ 실 Postgres 통합테스트 통과(Testcontainers 3/3) |

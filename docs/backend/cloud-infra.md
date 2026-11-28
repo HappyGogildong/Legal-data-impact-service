@@ -19,7 +19,7 @@ related: ["backend/deployment.md", "backend/observability.md", "components/auth/
                        caddy   ── TLS(Let's Encrypt) → core:8080
                        core    ── API (GHCR 이미지)
                        ingest  ── 배치(같은 이미지, batch 프로파일 · cron이 띄움)
-                       prometheus · tempo · grafana(127.0.0.1에만 바인딩)
+                       prometheus · pushgateway · tempo · grafana(127.0.0.1에만 바인딩)
                          │ 5432 (보안그룹: EC2→RDS만)
                     RDS PostgreSQL 16 db.t4g.micro + pgvector (비공개, 자동 백업 7일)
 외부 API: 국가법령정보 · OpenAI 임베딩 · Anthropic
@@ -139,7 +139,7 @@ AWS 부가: SSM(접속·Parameter Store) · IAM 역할 2개(EC2 `lia-ec2-role` �
 | `caddy` | 80·443 공개, Let's Encrypt 인증서는 볼륨에 보존. **`/actuator/*`는 외부 차단, `/actuator/health`만 허용** — 앱 보안 설정이 actuator 전체를 열어 두어 막지 않으면 Prometheus 지표가 인터넷에 노출된다 |
 | `core` | GHCR 이미지(`${LIA_IMAGE_TAG}`) · RDS 주소·`lia_app` · `JAVA_TOOL_OPTIONS=-Xmx512m` · `SERVER_FORWARD_HEADERS_STRATEGY=native` · `restart: unless-stopped` |
 | `ingest` | 같은 이미지, `batch` 프로파일, `profiles: [batch]`(로컬과 같음) |
-| `prometheus`·`tempo`·`grafana` | 로컬 관측 설정 재사용. Grafana는 `127.0.0.1:3001`만, 익명 접근 끔. DB 컨테이너·postgres-exporter 없음(RDS 기본 지표는 CloudWatch) |
+| `prometheus`·`pushgateway`·`tempo`·`grafana` | 로컬 관측 설정 재사용. 일회성 배치 지표는 Pushgateway 를 거친다. Grafana는 `127.0.0.1:3001`만, 익명 접근 끔. DB 컨테이너·postgres-exporter 없음(RDS 기본 지표는 CloudWatch) |
 
 **EC2 준비 (최초 1회) — `ops/deploy/bootstrap.sh`**
 - Amazon Linux 2023 arm64 AMI(SSM 에이전트·AWS CLI 기본 포함).
@@ -191,6 +191,7 @@ sudo /opt/lia/ops/deploy/lia up <커밋 SHA>    # Parameter Store → 환경변�
 | DEAD 목록 | 종류·법령·시행일·시도 횟수·마지막 오류·시각 | `ingest_tasks WHERE status='DEAD'` |
 | 색인 지연 | READY인 INDEX 수 · 가장 오래된 READY의 나이 | `ingest_tasks` |
 | 일별 추이 | 결과별 실행 수·처리 건수 | `ingest_runs` |
+| 마지막 실행 지표 | 푸시 후 경과(26시간 기준선)·실행 소요 시간·기록 누락·작업 종류별 처리 수와 평균 소요·적재 단계별 평균 지연 | Prometheus `job=lia-ingest`(Pushgateway, [[observability]] §2) |
 
 **경보 3개** (Grafana 관리, `ops/observability/grafana/alerting/lia-batch-alerts.yaml`)
 
@@ -204,7 +205,7 @@ sudo /opt/lia/ops/deploy/lia up <커밋 SHA>    # Parameter Store → 환경변�
 - **한계** — Grafana 자체가 죽으면 경보도 울리지 않는다(같은 EC2에 둔 대가).
 
 **운영 관측 설정**
-- 운영용 `prometheus.yml`(수집 대상 `core:8080` — 로컬은 `host.docker.internal`).
+- 운영용 `prometheus.yml`(수집 대상 `core:8080`·`pushgateway:9091` — 로컬은 `host.docker.internal`). 설정 파일은 `git pull` 로 바뀌고 `lia up` 이 Prometheus 에 SIGHUP 을 보내 다시 읽힌다.
 - 30GB 디스크 안에서: Prometheus 보존 15일, Tempo 72시간.
 - CloudWatch는 EC2·RDS 기본 지표만, 추가 경보 없음. 비용 경보는 §1의 AWS Budgets.
 

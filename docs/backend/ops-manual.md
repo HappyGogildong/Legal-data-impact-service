@@ -167,7 +167,7 @@ sudo /opt/lia/ops/deploy/lia logs core       # 최근 로그 200줄 (서비스: 
 
 - `cd-deploy.sh` 를 거치지 않는 최소 절차는 `sudo /opt/lia/ops/deploy/lia up <SHA>` 다. 이 경우 배치 대기·잠금이 없으므로 배치 시간대를 직접 피한다.
 - **태그는 CI 가 이미지를 만든 커밋 SHA(전체)** — `ops/`·`docs/` 만 바꾼 머지는 이미지가 없다. GitHub Actions 의 `ci-core` 실행에서 고른다.
-- `lia up` 은 이미지만 바꾼다. `ops/` 파일은 `git pull` 로만 바뀐다.
+- `lia up` 은 이미지만 바꾼다. `ops/` 파일은 `git pull` 로만 바뀐다. 마운트한 설정은 컨테이너를 다시 만들지 않으므로 `lia up` 이 Prometheus 에 SIGHUP 을 보내 수집 설정을 다시 읽힌다(Grafana 대시보드 파일은 Grafana 가 스스로 다시 읽는다).
 - `lia ingest`·`lia eval` 은 마지막 `up` 태그(`ops/deploy/.image-tag`)를 쓴다.
 - 롤백은 `Deploy` 수동 실행이 권장 경로다(서버에서 `manual` 모드, 배치 대기·잠금 포함). 손으로 할 때는 `sudo bash /opt/lia/ops/deploy/cd-deploy.sh <SHA> manual` — Flyway 는 앞으로만이라 스키마가 바뀐 배포는 RDS 스냅샷으로 되돌린다.
 - 손으로 배포할 때도 배치 시간대(04:00~05:30)는 피한다 — `cd-deploy.sh` 는 기다려 주지만 `lia up` 을 바로 치면 기다리지 않는다.

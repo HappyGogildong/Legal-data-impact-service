@@ -50,6 +50,8 @@ services:
     environment:
       <<: *core-env
       SPRING_PROFILES_ACTIVE: batch
+      LIA_PUSHGATEWAY_ADDRESS: pushgateway:9091
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"   # 하루 한 번 실행 — 표본으로 줄이면 트레이스가 거의 남지 않는다
       LIA_BATCH_SUMMARY_ENABLED: ${LIA_BATCH_SUMMARY_ENABLED:-false}
       LIA_BATCH_INDEX_ENABLED: ${LIA_BATCH_INDEX_ENABLED:-true}
     healthcheck:
@@ -75,6 +77,10 @@ services:
     volumes:
       - ./prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
+    restart: unless-stopped
+
+  pushgateway:
+    image: prom/pushgateway:v1.10.0
     restart: unless-stopped
 
   tempo:
