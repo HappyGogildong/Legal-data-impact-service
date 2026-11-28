@@ -14,6 +14,11 @@ scrape_configs:
       - targets: ['host.docker.internal:8080']
         labels: { service: lia-core }
 
+  - job_name: pushgateway
+    honor_labels: true          # 배치가 밀어 넣은 job=lia-ingest 를 그대로 쓴다
+    static_configs:
+      - targets: ['pushgateway:9091']
+
   - job_name: postgres
     static_configs:
       - targets: ['postgres-exporter:9187']

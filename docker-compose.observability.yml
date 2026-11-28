@@ -1,5 +1,5 @@
 # LIA 관측 스택 오버레이 (D48) — 기존 docker-compose.yml(db) 위에 얹는다.
-#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus grafana tempo postgres-exporter
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus pushgateway grafana tempo postgres-exporter
 # core 는 호스트에서 `cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'` 로 띄운다.
 services:
   prometheus:
@@ -9,6 +9,10 @@ services:
     ports: ["9090:9090"]
     extra_hosts:
       - "host.docker.internal:host-gateway"   # Linux 에서 호스트 bootRun scrape 용(Docker Desktop 은 자동)
+
+  pushgateway:
+    image: prom/pushgateway:v1.10.0
+    ports: ["9091:9091"]    # 호스트 bootRun 배치도 localhost:9091 로 밀어 넣는다
 
   tempo:
     image: grafana/tempo:2.6.1

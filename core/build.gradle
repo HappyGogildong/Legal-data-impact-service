@@ -32,6 +32,7 @@ dependencies {
     // --- 관측성 (D48 측정 선행) ---
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'io.prometheus:prometheus-metrics-exporter-pushgateway'      // 일회성 배치는 긁히지 않아 밀어 넣는다
     // Boot 4.0: 트레이싱 자동설정(OtlpTracingAutoConfiguration)은 starter-actuator 가 아니라
     // 이 스타터에 있다. bridge-otel + micrometer-tracing-opentelemetry 번들.
     implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
