@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -34,6 +35,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationHandler;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.ObservationView;
 import tools.jackson.databind.ObjectMapper;
 
 import com.lia.core.domain.analysis.ImpactResult;
@@ -167,6 +172,12 @@ class IngestJobIntegrationTest {
     /** @param dueNotifications 구독 알림 생성 — 끝 단계 실패를 확인하는 테스트가 바꿔 끼운다 */
     private IngestJob job(LocalDate today, boolean indexEnabled, boolean summaryEnabled, int workers,
                           TaskHandler sync, AnalysisEngine summaryEngine, DueNotifications dueNotifications) {
+        return job(today, indexEnabled, summaryEnabled, workers, sync, summaryEngine, dueNotifications, null);
+    }
+
+    private IngestJob job(LocalDate today, boolean indexEnabled, boolean summaryEnabled, int workers,
+                          TaskHandler sync, AnalysisEngine summaryEngine, DueNotifications dueNotifications,
+                          ObservationRegistry observations) {
         Clock clock = Clock.fixed(today.atStartOfDay(SEOUL).toInstant(), SEOUL);
         Discoverer discoverer = new Discoverer(feed, lawStore, queue, clock, 10, 0.2);
         List<TaskHandler> handlers = List.of(
@@ -176,7 +187,7 @@ class IngestJobIntegrationTest {
                 new TransitionHandler(lawStore, chunkStore, queue, tx),
                 new PurgeHandler(lawStore, chunkStore, tx));
         return new IngestJob(queue, runs, discoverer, lawStore, groundedSummaries, groundedSummaries, dueNotifications, handlers, workers, indexEnabled,
-                summaryEnabled, Duration.ofMillis(20), Duration.ofDays(30), clock, null);
+                summaryEnabled, Duration.ofMillis(20), Duration.ofDays(30), clock, observations);
     }
 
     /** 본문 fetch 에서 멈추는 주택법 원천 — 진입하면 {@code entered}, {@code release} 가 열릴 때까지 대기. */
@@ -244,6 +255,31 @@ class IngestJobIntegrationTest {
         RunReport fourth = job(LocalDate.of(2026, 7, 1)).run(run());
         assertNull(fourth.counts().get("enqueued.SYNC"), "격리된 작업은 다시 등록되지 않는다");
         assertEquals(1, queue.countByStatus().get(TaskStatus.DEAD));
+    }
+
+    @Test
+    @DisplayName("작업 span 은 워커 스레드에서도 실행 span 의 자식이다")
+    void 작업span_실행span_자식() {
+        ObservationRegistry observations = ObservationRegistry.create();
+        List<String> taskParents = new CopyOnWriteArrayList<>();
+        observations.observationConfig().observationHandler(new ObservationHandler<>() {
+            @Override
+            public boolean supportsContext(Observation.Context context) {
+                return true;
+            }
+
+            @Override
+            public void onStart(Observation.Context context) {
+                if (!context.getName().equals("lia.batch.task")) return;
+                ObservationView parent = context.getParentObservation();
+                taskParents.add(parent == null ? "없음" : parent.getContextView().getName());
+            }
+        });
+
+        job(LocalDate.of(2026, 7, 1), true, false, 2, null, groundedEngine(), notifications, observations).run(run());
+
+        assertFalse(taskParents.isEmpty());
+        assertTrue(taskParents.stream().allMatch("lia.batch.run"::equals), taskParents.toString());
     }
 
     @Test

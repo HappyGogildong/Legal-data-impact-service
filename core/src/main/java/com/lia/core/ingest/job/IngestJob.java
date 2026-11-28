@@ -293,12 +293,13 @@ public class IngestJob {
         AtomicBoolean aborted = new AtomicBoolean();
         Object claimLock = new Object();
 
+        Observation runObservation = observations.getCurrentObservation();   // 워커 스레드엔 현재 관측이 없다 — 작업 span 의 부모로 넘긴다
         ExecutorService pool = Executors.newFixedThreadPool(workers);
         CompletionService<Void> completed = new ExecutorCompletionService<>(pool);
         try {
             for (int i = 0; i < workers; i++) {
-                completed.submit(
-                        () -> workLoop(runId, kinds, busy, inFlight, claimLock, aborted, done, failed, dead), null);
+                completed.submit(() -> workLoop(runId, runObservation, kinds, busy, inFlight, claimLock, aborted,
+                        done, failed, dead), null);
             }
             for (int i = 0; i < workers; i++) {
                 completed.take().get();   // 먼저 끝난(또는 죽은) 워커부터 — 실패는 바로 finally 의 중단으로
@@ -327,8 +328,9 @@ public class IngestJob {
         }
     }
 
-    private void workLoop(long runId, Set<TaskKind> kinds, Set<String> busy, AtomicInteger inFlight, Object claimLock,
-                          AtomicBoolean aborted, AtomicInteger done, AtomicInteger failed, AtomicInteger dead) {
+    private void workLoop(long runId, Observation runObservation, Set<TaskKind> kinds, Set<String> busy,
+                          AtomicInteger inFlight, Object claimLock, AtomicBoolean aborted, AtomicInteger done,
+                          AtomicInteger failed, AtomicInteger dead) {
         while (!stopping && !aborted.get()) {
             Optional<Task> claimed;
             synchronized (claimLock) {
@@ -346,6 +348,7 @@ public class IngestJob {
             Task task = claimed.get();
             try {
                 Observation.createNotStarted(Obs.BATCH_TASK, observations)
+                        .parentObservation(runObservation)
                         .lowCardinalityKeyValue(Obs.TAG_KIND, task.kind().name())
                         .observe(() -> handlers.get(task.kind()).handle(task));
                 if (queue.complete(task, runId)) {
