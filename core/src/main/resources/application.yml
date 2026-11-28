@@ -124,6 +124,9 @@ management:
   metrics:
     tags:
       application: lia-core          # 모든 지표 공통 태그
+    distribution:
+      slo:                           # 지연 분포(_bucket) — 없으면 p99 패널·지연 경보가 늘 비어 있다. 기본 히스토그램은 버킷이 70여 개라 경계만 둔다
+        "[http.server.requests]": 100ms,250ms,500ms,1s,2s,5s,10s,30s,60s,120s
   otlp:
     metrics:
       export:
