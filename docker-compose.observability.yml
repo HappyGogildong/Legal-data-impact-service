@@ -16,9 +16,9 @@ services:
     volumes:
       - ./ops/observability/tempo.yaml:/etc/tempo/tempo.yaml:ro
     ports:
-      - "3200:3200"    # Tempo API (Grafana 조회)
-      - "4318:4318"    # OTLP HTTP — application.yml management.otlp.tracing.endpoint
-      - "4317:4317"    # OTLP gRPC
+      - "3200:3200"
+      - "4318:4318"
+      - "4317:4317"
 
   grafana:
     image: grafana/grafana:11.3.1
@@ -26,7 +26,6 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_SECURITY_ADMIN_PASSWORD: lia
-      # lia-postgres 데이터 소스(배치 대시보드) — 로컬 DB
       LIA_DB_HOST: db
       LIA_DB_USER: lia
       LIA_DB_SSLMODE: disable

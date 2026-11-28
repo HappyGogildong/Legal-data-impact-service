@@ -27,4 +27,4 @@ lia:
       enabled: true            # false: 정기 run 은 수집만, INDEX 는 큐에 남김(env LIA_BATCH_INDEX_ENABLED). index 명령으로 처리
     summary:
       enabled: false           # true 일 때만 정기 run 이 SUMMARIZE(유료)를 처리(env LIA_BATCH_SUMMARY_ENABLED). summarize 명령은 늘 처리
-    done-retention: 30d        # 완료 작업 보존 기간
+    done-retention: 30d
