@@ -26,6 +26,8 @@ related:
 | [006](006-current-law-by-promulgation-date.md) | 현행본이 미래본 — `target=law` 는 공포일 기준 | 커넥터·도메인 | 같은 "현행"도 **기준 시점이 다르다**(공포일 vs 시행일) |
 | [007](007-eflaw-list-needs-nw.md) | 시행예정 목록이 `nw` 없이 조용히 0건 | API 통합 | API **기본값 변화**가 정상 봉투의 0건으로 — 0건이 "완주"로 판정되면 철회까지 |
 | [008](008-same-day-promulgations.md) | 같은 시행일 공포본 여럿 — 첫 행만 쓰면 바뀐 조문이 0 | API 통합·도메인 | 식별 키 가정(D43)이 깨진 경고를 **첫 운영 dry-run** 에서 발견 — 변경 표시가 공포본 하나에만 붙는다 |
+| [009](009-batch-metrics-not-scraped.md) | 배치 지표 패널이 늘 비어 있음 | 관측 · 수집 경로 | 웹 서버 없는 일회성 배치는 **긁힐 곳이 없다** → Pushgateway. 두 방식 모두 실행마다 카운터가 리셋돼 `increase()` 가 틀림(3 → 1.1) |
+| [010](010-first-auto-deploy-failures.md) | 수동 배포 자동화와 첫 자동 배포 실패 2건 | 배포 자동화 · CI | 제약(권한·배치·옛 빌드·가시성)을 장치로. `workflow_call` 은 secret 을 **넘겨야** 읽힘, 헬스는 문자열 아닌 JSON 판정 |
 
 ## 부하 테스트 시 추가 예정 (감지 신호 매핑)
 
