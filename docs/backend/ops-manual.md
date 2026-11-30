@@ -172,6 +172,28 @@ sudo /opt/lia/ops/deploy/lia logs core       # 최근 로그 200줄 (서비스: 
 - 롤백은 `Deploy` 수동 실행이 권장 경로다(서버에서 `manual` 모드, 배치 대기·잠금 포함). 손으로 할 때는 `sudo bash /opt/lia/ops/deploy/cd-deploy.sh <SHA> manual` — Flyway 는 앞으로만이라 스키마가 바뀐 배포는 RDS 스냅샷으로 되돌린다.
 - 손으로 배포할 때도 배치 시간대(04:00~05:30)는 피한다 — `cd-deploy.sh` 는 기다려 주지만 `lia up` 을 바로 치면 기다리지 않는다.
 
+**긴급 배포 — 배치가 도는 중일 때** ☁
+
+자동 배포·수동 실행 모두 배치·평가가 끝나길 기다린다(최대 60분). 기다릴 수 없으면 아래 둘 중 하나. 우회 스위치는 따로 두지 않았다.
+
+| 방법 | 언제 | 대가 |
+|---|---|---|
+| A. 배치를 멈춘다(권장) | 기본 | 이번 실행이 끊겨 그날 수집이 늦어진다. 미완료 작업은 다음 실행이 시작할 때 복구해 다시 집는다(`recoverAbandoned` — 시도는 ABANDONED, 작업은 READY) |
+| B. `lia up` 을 바로 친다 | 배포본과 대상 사이에 마이그레이션 변경이 없을 때만 | 대기·잠금이 없다 — 배치 도중 Flyway 가 돌거나 다른 배포와 겹칠 수 있다 |
+
+```bash
+# A — 대기 중인 배포(Actions 또는 cd-deploy.sh)는 30초 안에 이어서 진행한다
+sudo docker ps --filter name=ingest --filter name=eval   # 실행 중인 배치·평가
+sudo docker stop <컨테이너 ID>
+
+# B — 먼저 마이그레이션 변경이 없는지 확인(출력이 비어야 한다)
+cd /opt/lia && git fetch -q && git diff --name-only "$(cat ops/deploy/.image-tag)" <커밋 SHA 40자> -- core/src/main/resources/db/migration
+sudo /opt/lia/ops/deploy/lia up <커밋 SHA 40자>
+```
+
+- A 뒤 그날 수집을 채우려면 배포가 끝난 다음 §3 으로 배치를 한 번 수동 실행한다.
+- B 는 `ops/` 갱신이 없다. ops 도 바꿔야 하면 A 를 쓴다.
+
 ### 2.1 자동 배포 준비(한 번) 🖥
 
 관리자 IAM 키로 로컬 Git Bash 에서. 자리값을 채운 정책 파일은 레포 루트의 `.tmp-cd/` 에 잠깐 만들고 지운다(커밋하지 않는다, 레포 파일은 자리값 그대로).
