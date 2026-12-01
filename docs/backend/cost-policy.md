@@ -27,7 +27,7 @@ related: ["adr/decision-log.md", "backend/observability.md", "components/batch/I
 | 익명 분석 하루 상한 | 서비스 전체·서울 날짜, 분류 전에 차감, 넘으면 429. 로그인 사용자는 세지 않음 | `lia.analysis.anonymous-daily-limit`(`LIA_ANALYSIS_ANONYMOUS_DAILY_LIMIT`) 1000(잠정) | D81 |
 | 오프라인 회귀 평가 | 정답 세트로 수동 실행 — 문항마다 Haiku 1회, 주제 질문마다 임베딩 1회. 프롬프트·모델·검색 설정을 바꾸기 전에 돌린다 | `eval` 프로파일 · `lia.eval.gold`·`lia.eval.baseline`·`lia.eval.tolerance`(0.02) | D83 |
 | 호출 기록 | 유료 호출마다 `llm_calls` 한 행(토큰·목적·재시도). 웹은 비동기로 쓰고 넘치면 버린다(`lia.records.dropped{record=llm_call}`) | `lia.llm-calls.async`(웹 true, 배치·평가 false) · `lia.llm-calls.queue-capacity` 1000 · `lia.llm-calls.embedding-purpose`(웹 DISCOVERY_EMBED, 배치 INDEX_EMBED) | D83 |
-| 단가 표 | `llm_prices` 에 모델·토큰 종류(`input`·`output`·`cache_read`·`cache_write`)별 100만 토큰당 달러와 적용 시작일. 공식 가격표를 보고 사람이 넣는다 — 기억으로 채우지 않는다 | 표(아래 "단가 넣는 법") | D83 |
+| 단가 표 | `llm_prices` 에 모델·토큰 종류(`input`·`output`·`cache_read`·`cache_write`)별 100만 토큰당 달러와 적용 시작일. 공식 가격표를 보고 사람이 넣는다 — 기억으로 채우지 않는다. **운영에서는 비워 둔다** — 달러 비용은 Anthropic 콘솔에서 보고, 서비스는 토큰 사용량만 잰다(2026-11-29). 비어 있으면 Token & Cost 의 달러 패널이 0·"단가 없는 호출"로 뜨는 것이 정상 | 표(아래 "단가 넣는 법") | D83 |
 | 운영 배치 평가 | 집계와 표본 추출만 하고 LLM 을 부르지 않는다(판정은 사람). 판정 지표는 이미 만든 답을 쓴다 | 구현 전 — 설정 키는 구현 때 이 표에 적는다 | D83 |
 
 ### 바꾸는 법
@@ -56,4 +56,4 @@ VALUES ('<모델 ID>', 'input', <단가>, '<적용 시작일>');   -- output · 
 - **요청 빈도 제한** — IP별 제한은 입력 공격 일괄 작업에서 함께 다룬다(현재는 개인화 하루 한도와 익명 전체 상한만 있고, 로그인 사용자의 분류 호출에는 상한이 없다).
 - **온라인 재시도 설정** — Spring AI 기본 재시도가 프록시 120초를 넘길 수 있다. 재시도 횟수·간격을 설정으로 노출하고 프록시 제한과 맞춘다.
 - **`ANALYZE_MAX_ATTEMPTS` 설정값화** — 지금은 코드 상수(3).
-- **토큰 실측** — 호출 기록([[LlmCallRecorder]])과 대시보드 `LIA · Token & Cost` 가 생겼다. 운영에서 단가를 넣고 쌓인 뒤 위 참고치를 실측값으로 바꾸고 예산 경보를 정한다.
+- **토큰 실측** — 호출 기록([[LlmCallRecorder]])과 대시보드 `LIA · Token & Cost` 가 생겼다. 토큰이 쌓인 뒤 위 참고치를 실측값으로 바꾼다. 비용 경보는 두지 않는다(달러는 Anthropic 콘솔) — 이상 사용을 잡을 토큰 경보(예: 하루 Opus 출력 토큰)는 실측으로 임계를 정할 수 있을 때 다시 본다(#111).

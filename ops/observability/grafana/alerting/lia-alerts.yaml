@@ -1,0 +1,376 @@
+# LIA 경보(D63, cloud-infra §4) — 배치(lia-batch)·서비스(lia-service) — 운영 compose 에서만 /etc/grafana/provisioning/alerting 으로 마운트한다.
+# provisioning 폴더 밖에 두는 이유: 로컬 관측 스택은 provisioning 을 통째로 마운트하는데, 로컬엔 웹훅이 없어 계속 실패로 뜬다.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: lia-discord
+    receivers:
+      - uid: lia-discord
+        type: discord
+        settings:
+          url: ${DISCORD_WEBHOOK_URL}
+
+policies:
+  - orgId: 1
+    receiver: lia-discord
+    group_by: ["alertname"]
+
+groups:
+  - orgId: 1
+    name: lia-batch
+    folder: LIA
+    interval: 5m
+    rules:
+      - uid: lia-batch-dead
+        title: 격리 작업 발생 (DEAD ≥ 1)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 격리(DEAD) 작업이 있다 — 원인을 보고 requeue-dead 여부를 판단한다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: lia-postgres
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: SELECT count(*)::float AS dead FROM ingest_tasks WHERE status = 'DEAD'
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      # 첫 백필 전에는 울린다 — 사실이다(완료된 실행이 없다). 배치 실패·cron 미동작·잠금을 쥔 채 멈춤을 모두 잡는다.
+      - uid: lia-batch-no-success
+        title: 완료된 정기 실행 없음 (26시간)
+        condition: C
+        for: 0s
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: 26시간 동안 끝까지 돈 정기 실행(run)이 없다 — 배치 실패·cron 미동작을 확인한다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: lia-postgres
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT COALESCE(EXTRACT(EPOCH FROM now() - max(finished_at)) / 3600, 9999)::float AS hours
+                FROM ingest_runs
+                WHERE outcome IN ('SUCCESS', 'PARTIAL') AND command IN ('run', 'run --full')
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [26] }
+
+      - uid: lia-batch-list-incomplete
+        title: 목록 미완주 연속 (최근 run 2회)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 최근 정기 실행 2회 연속 목록을 끝까지 받지 못했다 — 국가법령정보 API 이상, 사라짐 판정이 계속 미뤄진다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: lia-postgres
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT count(*) FILTER (WHERE list_complete = false)::float AS incomplete
+                FROM (SELECT list_complete FROM ingest_runs
+                      WHERE command IN ('run', 'run --full') AND finished_at IS NOT NULL
+                      ORDER BY started_at DESC LIMIT 2) recent
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+
+      - uid: lia-batch-abandoned
+        title: 비정상 종료된 실행 (26시간 안)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 다음 실행이 열린 채 남은 실행을 닫았다 — 강제 종료·OOM·호스트 재시작을 확인한다(ingest.log, 그 실행의 counts).
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: lia-postgres
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT count(*)::float AS abandoned FROM ingest_runs
+                WHERE counts ? 'abandoned' AND finished_at > now() - interval '26 hours'
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      - uid: lia-batch-malformed
+        title: 목록 이상 행 (마지막 정기 실행)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: lawId·시행일·MST 가 빠진 목록 행이 있었다 — 그 실행은 목록 미완주로 처리됐다. 국가법령정보 응답 형식을 확인한다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: lia-postgres
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT COALESCE((SELECT (counts->>'malformedRows')::float FROM ingest_runs
+                                  WHERE command IN ('run', 'run --full') AND finished_at IS NOT NULL
+                                  ORDER BY started_at DESC LIMIT 1), 0) AS malformed
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      - uid: lia-batch-index-backlog
+        title: 색인 지연 (READY INDEX 48시간 초과)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 가장 오래 기다린 색인 작업이 정기 실행 두 번을 넘겼다 — 임베딩 API 오류·색인 꺼짐(LIA_BATCH_INDEX_ENABLED)을 확인한다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: lia-postgres
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT COALESCE(EXTRACT(EPOCH FROM now() - min(created_at)) / 3600, 0)::float AS hours
+                FROM ingest_tasks WHERE kind = 'INDEX' AND status = 'READY'
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [48] }
+
+  - orgId: 1
+    name: lia-service
+    folder: LIA
+    interval: 1m
+    rules:
+      - uid: lia-target-down
+        title: 수집 대상 다운
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: Prometheus 가 core 또는 Pushgateway 를 긁지 못한다 — lia ps · lia logs <서비스> 로 확인한다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                up{job=~"lia-core|pushgateway"}
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+
+      # 요청이 적을 때 한두 건으로 울리지 않게 15분 20건 이상일 때만 — Prometheus 의 actuator 수집은 분자·분모에서 뺀다
+      - uid: lia-http-5xx
+        title: API 5xx 비율 (15분)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 15분 동안 actuator 를 뺀 요청의 5% 넘게 5xx 다 — lia logs core 와 Tempo 에서 실패한 요청을 본다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                sum(increase(http_server_requests_seconds_count{job="lia-core", uri!~"/actuator.*", status=~"5.."}[15m])) / sum(increase(http_server_requests_seconds_count{job="lia-core", uri!~"/actuator.*"}[15m])) and on() sum(increase(http_server_requests_seconds_count{job="lia-core", uri!~"/actuator.*"}[15m])) >= 20
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+
+      # 분석·재생성은 Opus 호출로 수십 초가 정상이라 뺀다
+      - uid: lia-http-latency
+        title: API 지연 p99 (분석 제외)
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 분석·재생성을 뺀 API 의 p99 가 2초를 넘는다 — DB·RDS 상태와 Tempo 의 느린 span 을 본다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job="lia-core", uri!~"/actuator.*|/api/v1/analyses.*"}[5m])))
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2] }
+
+      # 배치 값은 마지막 실행 것이라 다음 실행까지 울린 채로 남는다
+      - uid: lia-records-dropped
+        title: 호출 기록·질의 이벤트 누락
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: llm_calls·query_events 행을 남기지 못했다 — 대기열 포화(queue_full) 또는 DB 쓰기 실패(write_failed). 토큰 집계·요청 대시보드에 빈 곳이 생긴다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (sum(increase(lia_records_dropped_total{job="lia-core"}[1h])) or vector(0)) + (sum(lia_records_dropped_total{job="lia-ingest"}) or vector(0))
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      - uid: lia-batch-push-stale
+        title: 배치 지표 푸시 끊김 (26시간)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 배치가 26시간 넘게 Pushgateway 에 지표를 보내지 않았다 — 배치가 안 돌았는지(완료 실행 없음 경보와 함께), 푸시만 실패했는지(ingest.log) 본다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (time() - push_time_seconds{job="lia-ingest"}) / 3600
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [26] }
