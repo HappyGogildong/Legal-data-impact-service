@@ -37,12 +37,13 @@ related:
 | **DB 기록** | 배치 실행·LLM 호출·질의 이벤트를 테이블에 쓰고 Grafana `lia-postgres` 로 조회 | ✅ 로컬·운영 | §1.2·§2(D83) |
 | **로그** | 구조화 JSON(Logback) → **Grafana Loki** · trace-id 상관 | ⬜ 미착수 | §4. 지금은 컨테이너 표준 출력과 배치 로그 파일뿐 |
 | **DB 지표** | **postgres_exporter** | 🟡 로컬만 | lock wait·deadlock·트랜잭션·커넥션. 운영 RDS 는 수집하지 않는다(RDS 기본 지표는 CloudWatch) |
+| **컨테이너 자원** | **cAdvisor** | 🟡 로컬만 | 컨테이너별 CPU·스로틀링(`container_cpu_cfs_throttled_periods_total`)·메모리(`container_memory_working_set_bytes`) — 부하 테스트에서 core 컨테이너 한도를 본다. 라벨은 `id="/docker/<컨테이너 ID>"` 뿐이다(서비스 이름 없음 — `docker inspect -f '{{.Id}}'` 로 거른다). cgroup v2 는 컨테이너마다 cgroup 네임스페이스를 따로 줘 다른 컨테이너가 안 보이므로 `cgroup: host` 로 띄운다 |
 | **부하** | **k6** | ⬜ 미착수 | 시나리오 재현, before/after(§5) |
 
-**로컬 구성:** 기존 `docker-compose.yml`(Postgres) 위에 `docker-compose.observability.yml` **오버레이** — `prometheus`·`pushgateway`·`grafana`·`tempo`·`postgres-exporter`. core 는 호스트 bootRun, 계기판은 컨테이너:
+**로컬 구성:** 기존 `docker-compose.yml`(Postgres) 위에 `docker-compose.observability.yml` **오버레이** — `prometheus`·`pushgateway`·`grafana`·`tempo`·`postgres-exporter`·`cadvisor`(`:8088`). core 는 호스트 bootRun, 계기판은 컨테이너:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus pushgateway grafana tempo postgres-exporter
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus pushgateway grafana tempo postgres-exporter cadvisor
 cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 ```
 
@@ -83,6 +84,8 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 | `lia.ingest` | timer | — | 적재 1건 end-to-end |
 | `lia.batch.run` · `lia.batch.task` | timer | `kind` | 배치 실행 한 번 · 작업 하나(D62). 작업 span 은 워커 스레드에서도 실행 span 의 자식 |
 | `lia.records.dropped` | counter | `record`·`reason` | 남기지 못한 DB 기록(아래 토큰·비용·질의 이벤트) |
+| `executor.queued` · `executor.active` · `executor.queue.remaining` | gauge | `name=records`·`record` | 웹 기록 대기열 깊이 — 버리기(`queue_full`) 전에 얼마나 쌓이는지 |
+| `tomcat.threads.busy` · `tomcat.threads.config.max` | gauge | — | 요청 스레드 포화(`server.tomcat.mbeanregistry.enabled`) |
 
 **배치 지표 — Pushgateway.** 적재 단계(`lia.connector.fetch`·`lia.normalize`·`lia.diff`·`lia.ingest`)와 `lia.batch.*` 는 일회성 `ingest` 컨테이너에서 생겨 Prometheus 가 긁을 틈이 없다. 그래서 batch 프로파일이 Boot 내장 `PrometheusPushGatewayManager` 로 30초마다, 그리고 종료할 때 Pushgateway 에 `job=lia-ingest` 로 밀어 넣고(`shutdown-operation: put` — 다음 실행이 덮어쓸 때까지 마지막 값이 남는다), Prometheus 가 `honor_labels` 로 긁는다. 지표 이름은 `core` 에서 긁은 것과 같다.
 - **실행별 값으로만 읽는다.** 실행마다 프로세스가 새로 떠 카운터가 0부터 다시 센다. 새 값이 이전보다 크면 Prometheus 가 리셋을 알아채지 못해 실행을 넘는 `rate()`·`increase()` 는 틀린다(2026-11-29 실측 — 실제 3건이 1.1로). 패널은 마지막 실행의 `sum/count` 로 계산하고, 여러 실행의 누적은 `ingest_runs` 로 본다.
