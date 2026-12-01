@@ -18,7 +18,8 @@ mkdirSync(evidence, { recursive: true });
 const steps = [];
 let page;
 const shot = async (name, note) => {
-  await page.screenshot({ path: join(evidence, `${steps.length + 1}-${name}.png`), fullPage: true });
+  // caret 숨김은 input 에 인라인 style 을 쓴다 — dev 하이드레이션 전에 찍으면 그 자체가 불일치로 잡힌다
+  await page.screenshot({ path: join(evidence, `${steps.length + 1}-${name}.png`), fullPage: true, caret: "initial" });
   steps.push({ step: name, url: page.url(), note });
 };
 const api = async (path) => (await fetch(core + path)).json();
@@ -93,7 +94,9 @@ if (!journeys[journey]) {
 const browser = await chromium.launch();
 page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const consoleErrors = [];
-page.on("console", (message) => message.type() === "error" && consoleErrors.push(message.text()));
+// 익명의 GET /api/v1/account 401 은 정상 응답(익명 판정)인데 브라우저가 네트워크 실패로 찍는다
+const anonymousProbe = (message) => message.location().url.endsWith("/api/v1/account") && message.text().includes("401");
+page.on("console", (message) => message.type() === "error" && !anonymousProbe(message) && consoleErrors.push(message.text()));
 page.on("pageerror", (error) => consoleErrors.push(error.message));
 let failure;
 try {
