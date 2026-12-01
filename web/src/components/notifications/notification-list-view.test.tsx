@@ -15,7 +15,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/notifications",
 }));
-vi.mock("@/hooks/use-browser", () => ({ useToday: () => "2026-11-02" }));
+vi.mock("@/hooks/use-browser", () => ({
+  useToday: () => "2026-11-02",
+  useHydrated: () => true,
+}));
 
 const ACCOUNT = { provider: "kakao", createdAt: "2026-10-23T05:00:00Z" };
 const ITEMS = [
