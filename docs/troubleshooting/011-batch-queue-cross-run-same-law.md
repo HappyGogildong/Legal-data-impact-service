@@ -12,7 +12,7 @@ tags: [troubleshooting, concurrency, batch, formal-verification, tla]
 | 유형 | 동시성 · 배치 |
 | 영향 버전 | 도입 `251bea7`(2026-10-19, "배치 종료 신호 대기 + 워커 종료 대기", #40) → main 반영 `c5fa251`(PR #42, 2026-10-21) ~ 확인 `2c25a09`(2026-12-01) · **미수정**. 운영 이미지 태그 = 커밋 SHA |
 | 발견 | 2026-12-01, TLA+ 모델 검사(운영 관측 아님) |
-| 관련 | D62 · 파일 `core/src/main/java/com/lia/core/ingest/task/TaskQueue.java` · `ingest/job/IngestJob.java` · `ingest/job/JobLock.java` · `ingest/job/IngestJobRunner.java` · 재현 `tools/repro/011-batch-queue-cross-run/` · skill `.claude/skills/verify-batch-queue/` |
+| 관련 | 검증 기록 [[001-batch-queue-model-check\|verification/001]] · D62 · 파일 `core/src/main/java/com/lia/core/ingest/task/TaskQueue.java` · `ingest/job/IngestJob.java` · `ingest/job/JobLock.java` · `ingest/job/IngestJobRunner.java` · 재현 `tools/repro/011-batch-queue-cross-run/` · skill `.claude/skills/verify-batch-queue/` |
 
 ## 1. 문제 정의
 
