@@ -1,0 +1,18 @@
+# 파일	모델이 기대는 코드 조각	모델 플래그·단계	나와야 하는 횟수(없으면 1)
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	FOR UPDATE SKIP LOCKED)	Claim(원자적 가져가기)
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	AND last_attempt_run IS DISTINCT FROM :runId	OncePerRun(claim·countDeferred)	2
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	AND law_id <> ALL(CAST(:busy AS text[]))	BusyLaws
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	WHERE task_id = :taskId AND status = 'RUNNING' AND last_attempt_run = :runId	OwnershipFence(complete·fail)	2
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	SET status = CASE WHEN :permanent OR attempts >= :max THEN 'DEAD' ELSE 'READY' END,	RetryLimit(Fail)
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	SET status = CASE WHEN attempts >= :max THEN 'DEAD' ELSE 'READY' END,	RetryLimit(Recover)
+core/src/main/java/com/lia/core/ingest/task/TaskQueue.java	public static final int MAX_ATTEMPTS = 3;	MaxAttempts(모델은 2로 축소)
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	int recovered = queue.recoverAbandoned();	Recover
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	synchronized (claimLock) {	BusyLaws(claim+busy.add 한 덩어리)
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	busy.add(task.lawId());	BusyLaws
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	busy.remove(task.lawId());	Complete·Fail
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	if (queue.complete(task, runId)) {	Complete
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	Optional<TaskStatus> status = queue.fail(task, runId, ErrorClassifier.isPermanent(e), e);	Fail
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	aborted.set(true);	Abort
+core/src/main/java/com/lia/core/ingest/job/IngestJob.java	private static final Duration WORKER_TERMINATION_TIMEOUT = Duration.ofSeconds(30);	DrainTimeout
+core/src/main/java/com/lia/core/ingest/job/JobLock.java	SELECT pg_try_advisory_lock(hashtext(?))	Acquire
+core/src/main/java/com/lia/core/ingest/job/IngestJobRunner.java	unlock(lock.get());	Unlock
