@@ -76,6 +76,31 @@ class RecordWriterTest {
     }
 
     @Test
+    void 비동기_대기열_깊이를_기록_종류별로_보인다() throws InterruptedException {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch writing = new CountDownLatch(1);
+        RecordWriter<LlmCall> writer = RecordWriter.async("llm_call", c -> {
+            writing.countDown();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, 10, registry);
+
+        writer.write(call());                       // 쓰는 스레드가 잡고 있다
+        assertTrue(writing.await(5, TimeUnit.SECONDS));
+        writer.write(call());
+        writer.write(call());
+
+        var queued = registry.find("executor.queued").tag("name", "records").tag(Obs.TAG_RECORD, "llm_call").gauge();
+        assertNotNull(queued);
+        assertEquals(2, queued.value());
+        release.countDown();
+        writer.close();
+    }
+
+    @Test
     void 비동기_쓰기_실패도_삼키고_센다() {
         RecordWriter<LlmCall> writer = RecordWriter.async("llm_call", c -> { throw new IllegalStateException("DB 끊김"); }, 10, registry);
 
