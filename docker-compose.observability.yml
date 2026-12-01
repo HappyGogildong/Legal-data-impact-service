@@ -1,5 +1,5 @@
 # LIA 관측 스택 오버레이 (D48) — 기존 docker-compose.yml(db) 위에 얹는다.
-#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus pushgateway grafana tempo postgres-exporter
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d db prometheus pushgateway grafana tempo postgres-exporter cadvisor
 # core 는 호스트에서 `cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'` 로 띄운다.
 services:
   prometheus:
@@ -45,3 +45,13 @@ services:
       DATA_SOURCE_NAME: "postgresql://lia:lia@db:5432/lia?sslmode=disable"
     ports: ["9187:9187"]
     depends_on: [db]
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    command: ["--docker_only=false", "--housekeeping_interval=5s"]
+    privileged: true
+    cgroup: host
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+    ports: ["8088:8080"]

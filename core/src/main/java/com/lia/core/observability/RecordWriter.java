@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
+import io.micrometer.core.instrument.binder.jvm.ExecutorServiceMetrics;
 
 /**
  * 관측 기록(호출 기록·질의 이벤트)을 본 처리에서 떼어 내는 쓰기 장치(D83) — 쓰기 실패·대기열 초과를 삼키고
@@ -49,6 +51,7 @@ public final class RecordWriter<T> implements AutoCloseable {
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
+        new ExecutorServiceMetrics(executor, "records", Tags.of(Obs.TAG_RECORD, record)).bindTo(registry);
         return new RecordWriter<>(record, store, registry, executor);
     }
 
