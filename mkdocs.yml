@@ -99,6 +99,12 @@ nav:
       - 006 · 현행본이 공포일 기준: troubleshooting/006-current-law-by-promulgation-date.md
       - 007 · 시행예정 목록 nw 필요: troubleshooting/007-eflaw-list-needs-nw.md
       - 008 · 같은 날 공포본: troubleshooting/008-same-day-promulgations.md
+      - 009 · 배치 지표 수집 안 됨: troubleshooting/009-batch-metrics-not-scraped.md
+      - 010 · 첫 자동 배포 실패: troubleshooting/010-first-auto-deploy-failures.md
+      - 011 · 다른 실행이 같은 법령 동시 처리: troubleshooting/011-batch-queue-cross-run-same-law.md
+  - 검증:
+      - 개요: verification/README.md
+      - 001 · 배치 작업 큐 모델 검사: verification/001-batch-queue-model-check.md
   - 컴포넌트 스펙:
       - 상세 스펙·계약·정합성: components/component-specs.md
       - domain/law:
