@@ -238,6 +238,8 @@ node --test "ops/loadtest/mock-llm/*.test.mjs"
 #       --spring.ai.anthropic.api-key=mock --spring.ai.openai.api-key=mock
 ```
 
+mock 과 core 가 떠 있으면 `ops/loadtest/mock-llm/verify.ps1` 이 정상 경로(REFERENCE·DISCOVERY)와 오류 주입(CLASSIFY 50%)을 돌리고, 각각 mock 카운터와 `llm_calls` 를 나란히 찍는다(PowerShell, `JAVA_HOME` 필요).
+
 - **질의 규칙:** 「법령명」이 있으면 REFERENCE(그 제목으로 해소), 없으면 DISCOVERY. 정확한 제목은 `GET /api/v1/laws` 에서.
 - **임베딩:** 로컬 DB 실제 벡터 64개 중 입력 해시로 고른다. 랜덤 벡터면 코사인≈0 이라 발견 후보가 0건이다.
 - **지연:** `fixedMs + 출력 토큰 × msPerOutputToken`. Opus 지연은 출력 토큰 수가 거의 정한다(P0 실측 — 아래 표).
