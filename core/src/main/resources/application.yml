@@ -130,6 +130,10 @@ management:
     distribution:
       slo:                           # 지연 분포(_bucket) — 없으면 p99 패널·지연 경보가 늘 비어 있다. 기본 히스토그램은 버킷이 70여 개라 경계만 둔다
         "[http.server.requests]": 100ms,250ms,500ms,1s,2s,5s,10s,30s,60s,120s
+        "[gen_ai.client.operation]": 10ms,50ms,100ms,250ms,500ms,1s,2s,5s,10s,30s,60s,120s
+        "[okhttp.requests]": 10ms,50ms,100ms,250ms,500ms,1s,2s,5s,10s,30s,60s,120s
+        "[spring.ai.chat.client]": 100ms,250ms,500ms,1s,2s,5s,10s,30s,60s,120s
+        "[lia.dimension]": 100ms,250ms,500ms,1s,2s,5s,10s,30s,60s,120s
   otlp:
     metrics:
       export:
