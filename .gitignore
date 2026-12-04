@@ -47,3 +47,6 @@ ops/deploy/.image-tag
 
 # --- verify-lia 검증 인스턴스 상태·증거 ---
 .verify/
+
+# 부하 테스트 mock 이 쓰는 로컬 DB 벡터 스냅샷(export-vectors.sql 로 생성)
+ops/loadtest/mock-llm/vectors.txt
