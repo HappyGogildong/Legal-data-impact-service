@@ -110,8 +110,9 @@ public class PipelineConfig {
 
     /** 자연어 → AnalysisQueryDraft 번역(D46) — 유일한 LLM 자유도. Haiku 4.5. */
     @Bean
-    public QueryTranslator queryTranslator(AnthropicChatModel anthropicChatModel, LlmCallRecorder llmCallRecorder) {
-        return new SpringAiQueryTranslator(anthropicChatModel, llmCallRecorder);
+    public QueryTranslator queryTranslator(AnthropicChatModel anthropicChatModel, LlmCallRecorder llmCallRecorder,
+                                           ObservationRegistry observations) {
+        return new SpringAiQueryTranslator(anthropicChatModel, llmCallRecorder, observations);
     }
 
     /** 자연어 → PlanResult. 번역 후 결정론(해소·게이팅·fail-closed, D46). */
@@ -132,8 +133,8 @@ public class PipelineConfig {
 
     /** Opus 추론(§3·§4). ChatModel 명시 주입(openai/anthropic 공존 모호 해소). */
     @Bean
-    public Reasoner reasoner(AnthropicChatModel anthropicChatModel) {
-        return new SpringAiReasoner(anthropicChatModel);
+    public Reasoner reasoner(AnthropicChatModel anthropicChatModel, ObservationRegistry observations) {
+        return new SpringAiReasoner(anthropicChatModel, observations);
     }
 
     /** 조립→추론→인용검증→재생성(≤N)→폴백. 검색 없음(정합화). 시도마다 호출 기록(D83). */

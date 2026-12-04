@@ -4,6 +4,8 @@ import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import com.anthropic.models.messages.OutputConfig;
 
 import java.util.List;
@@ -47,8 +49,8 @@ public class SpringAiReasoner implements Reasoner {
 
     private final ChatClient chat;
 
-    public SpringAiReasoner(ChatModel chatModel) {
-        this.chat = ChatClient.builder(chatModel)
+    public SpringAiReasoner(ChatModel chatModel, ObservationRegistry observations) {
+        this.chat = ChatClient.builder(chatModel, observations, null, null)
                 .defaultOptions(AnthropicChatOptions.builder()
                         .model(MODEL)
                         .thinkingAdaptive()

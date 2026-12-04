@@ -6,6 +6,8 @@ import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import com.lia.core.observability.llm.LlmCall;
 import com.lia.core.observability.llm.LlmCallRecorder;
 import com.lia.core.observability.llm.LlmPurpose;
@@ -49,8 +51,8 @@ public class SpringAiQueryTranslator implements QueryTranslator {
      *
      * @param recorder 분류 호출마다 CLASSIFY 한 행(D83) — 본 처리를 막지 않는 구현을 넘긴다
      */
-    public SpringAiQueryTranslator(ChatModel chatModel, LlmCallRecorder recorder) {
-        this.chat = ChatClient.builder(chatModel)
+    public SpringAiQueryTranslator(ChatModel chatModel, LlmCallRecorder recorder, ObservationRegistry observations) {
+        this.chat = ChatClient.builder(chatModel, observations, null, null)
                 .defaultOptions(AnthropicChatOptions.builder().model(MODEL))
                 .defaultAdvisors(new UsageCaptureAdvisor())
                 .defaultSystem(SYSTEM)

@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
@@ -41,7 +43,7 @@ class SpringAiQueryTranslatorTest {
             }
         };
 
-        AnalysisQueryDraft draft = new SpringAiQueryTranslator(model, calls::add).translate("약사법 요약해 줘");
+        AnalysisQueryDraft draft = new SpringAiQueryTranslator(model, calls::add, ObservationRegistry.NOOP).translate("약사법 요약해 줘");
 
         assertEquals("약사법", draft.lawName());
         assertEquals(1, calls.size());
@@ -64,7 +66,7 @@ class SpringAiQueryTranslatorTest {
             }
         };
 
-        new SpringAiQueryTranslator(model, calls::add).translate("공정거래법 바뀐 거 알려줘");
+        new SpringAiQueryTranslator(model, calls::add, ObservationRegistry.NOOP).translate("공정거래법 바뀐 거 알려줘");
 
         String system = seen.get(0).getSystemMessage().getText();
         assertTrue(system.contains("정식 법령명"), system);
@@ -83,7 +85,7 @@ class SpringAiQueryTranslatorTest {
         };
 
         RuntimeException thrown = assertThrows(RuntimeException.class,
-                () -> new SpringAiQueryTranslator(failing, calls::add).translate("질문"));
+                () -> new SpringAiQueryTranslator(failing, calls::add, ObservationRegistry.NOOP).translate("질문"));
 
         assertSame(boom, thrown);
         assertEquals(1, calls.size());
