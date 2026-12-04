@@ -10,6 +10,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import com.lia.core.feature.analysis.event.QueryEvent;
 import com.lia.core.feature.analysis.event.QueryEventRecorder;
 import com.lia.core.feature.analysis.usage.AnonymousAnalysisQuota;
@@ -56,7 +58,7 @@ class AnalyzeUseCaseEventTest {
         DimensionHandlerRegistry registry = new DimensionHandlerRegistry(List.of(
                 new SummaryHandler(engine, law -> Optional.empty(), new ContextBuilder(), true)));
         QueryDispatcher dispatcher = new QueryDispatcher(source, registry, new PersonalizedHandler(null), userId -> true,
-                AnalyzeUseCaseTest.NO_DISCOVERY);
+                AnalyzeUseCaseTest.NO_DISCOVERY, ObservationRegistry.NOOP);
         return new AnalyzeUseCase(planner, dispatcher, (lawId, efYd) -> true, noProfileGate(), quota, recorder, "0.3");
     }
 

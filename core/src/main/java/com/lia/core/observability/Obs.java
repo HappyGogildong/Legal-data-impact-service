@@ -30,6 +30,10 @@ public final class Obs {
     public static final String BATCH_TASK = "lia.batch.task";     // 작업 하나 — kind 태그
     // 임베딩 계측은 Spring AI 내장(gen_ai.client.operation, GenAI 컨벤션)에 위임 — lia.embed 두지 않음.
 
+    // --- live-now: 온라인 질의 경로 ---
+    /** 차원 하나의 실제 처리(Layer A 핸들러 · Layer B 호출 1회). 태그 {@link #TAG_DIMENSION}, {@link #TAG_OUTCOME}. */
+    public static final String DIMENSION = "lia.dimension";
+
     // --- 관측 기록(D83 호출 기록·질의 이벤트) ---
     /** 남기지 못한 기록 — 태그 {@link #TAG_RECORD}(llm_call | query_event), {@link #TAG_REASON}(queue_full | write_failed). */
     public static final String RECORDS_DROPPED = "lia.records.dropped";
@@ -40,4 +44,6 @@ public final class Obs {
     public static final String TAG_STATE = "state";         // 해소 4상태
     public static final String TAG_REASON = "reason";       // queue_full | write_failed
     public static final String TAG_RECORD = "record";       // llm_call | query_event
+    public static final String TAG_DIMENSION = "dimension"; // QueryType 이름 · Layer B 는 요청 차원을 _ 로 이음(IMPACT_ACTION)
+    public static final String TAG_OUTCOME = "outcome";     // FILLED | Unmet.Reason 이름 | NONE | ERROR
 }

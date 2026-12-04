@@ -5,12 +5,17 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
+
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 
 import com.lia.core.domain.law.Law;
 import com.lia.core.domain.user.UserProfile;
 import com.lia.core.lawdata.LawSource;
+import com.lia.core.observability.Obs;
 import com.lia.core.pipeline.analyze.AnalyzeResponse;
 import com.lia.core.pipeline.analyze.InsufficientGroundingException;
 import com.lia.core.pipeline.discover.LawDiscovery;
@@ -39,14 +44,17 @@ public class QueryDispatcher {
     private final PersonalizedHandler personalized;
     private final PersonalizationQuota quota;
     private final LawDiscovery discovery;
+    private final ObservationRegistry observations;
 
     public QueryDispatcher(LawSource laws, DimensionHandlerRegistry registry,
-                           PersonalizedHandler personalized, PersonalizationQuota quota, LawDiscovery discovery) {
+                           PersonalizedHandler personalized, PersonalizationQuota quota, LawDiscovery discovery,
+                           ObservationRegistry observations) {
         this.laws = laws;
         this.registry = registry;
         this.personalized = personalized;
         this.quota = quota;
         this.discovery = discovery;
+        this.observations = observations;
     }
 
     /** {@code profileSearch=false} — 프로필 기준 찾기를 쓰지 않는 기본 경로. */
@@ -100,15 +108,17 @@ public class QueryDispatcher {
                 unmet.put(t, PersonalAdmission.baselineMissing(law));
                 continue;
             }
-            try {
-                filled.put(t, h.handle(ctx));
-            } catch (InsufficientGroundingException e) {
-                unmet.put(t, PersonalAdmission.insufficientGrounding(t));   // 다른 차원은 그대로 — 부분 성공(D69)
-            } catch (NotPrecomputedException e) {
-                unmet.put(t, new Unmet(Unmet.Reason.NOT_PRECOMPUTED, e.getMessage()));   // Opus 호출 없음(D80)
-            } catch (ArticleOutOfScopeException e) {
-                unmet.put(t, new Unmet(e.reason(), e.getMessage()));   // 지목한 조문이 안 바뀜·없음(D82)
-            }
+            observeDimension(t.name(), t, filled, unmet, () -> {
+                try {
+                    filled.put(t, h.handle(ctx));
+                } catch (InsufficientGroundingException e) {
+                    unmet.put(t, PersonalAdmission.insufficientGrounding(t));   // 다른 차원은 그대로 — 부분 성공(D69)
+                } catch (NotPrecomputedException e) {
+                    unmet.put(t, new Unmet(Unmet.Reason.NOT_PRECOMPUTED, e.getMessage()));   // Opus 호출 없음(D80)
+                } catch (ArticleOutOfScopeException e) {
+                    unmet.put(t, new Unmet(e.reason(), e.getMessage()));   // 지목한 조문이 안 바뀜·없음(D82)
+                }
+            });
         }
         if (!personalizedTypes.isEmpty()) {
             dispatchPersonalized(ctx, personalizedTypes, question, personalization, filled, unmet);
@@ -144,10 +154,38 @@ public class QueryDispatcher {
             for (QueryType t : requested) unmet.put(t, refused.get());
             return;
         }
-        try {
-            filled.putAll(personalized.handle(ctx, usable.profile(), question, requested));
-        } catch (InsufficientGroundingException e) {
-            for (QueryType t : requested) unmet.put(t, PersonalAdmission.insufficientGrounding(t));
+        String dimension = requested.stream().map(QueryType::name).collect(Collectors.joining("_"));
+        observeDimension(dimension, requested.iterator().next(), filled, unmet, () -> {
+            try {
+                filled.putAll(personalized.handle(ctx, usable.profile(), question, requested));
+            } catch (InsufficientGroundingException e) {
+                for (QueryType t : requested) unmet.put(t, PersonalAdmission.insufficientGrounding(t));
+            }
+        });
+    }
+
+    private static String outcome(QueryType dimension, Map<QueryType, AnalyzeResponse> filled, Map<QueryType, Unmet> unmet) {
+        if (filled.containsKey(dimension)) return "FILLED";
+        Unmet reason = unmet.get(dimension);
+        return reason == null ? "NONE" : reason.reason().name();
+    }
+
+    /** 차원 처리 구간을 {@link Obs#DIMENSION} 으로 감싼다. outcome 은 {@code representative} 가 끝난 자리(filled·unmet)에서 읽는다. */
+    private void observeDimension(String dimension, QueryType representative, Map<QueryType, AnalyzeResponse> filled,
+                                  Map<QueryType, Unmet> unmet, Runnable work) {
+        Observation observation = Observation.createNotStarted(Obs.DIMENSION, observations)
+                .lowCardinalityKeyValue(Obs.TAG_DIMENSION, dimension)
+                .start();
+        try (Observation.Scope scope = observation.openScope()) {
+            work.run();
+            observation.lowCardinalityKeyValue(Obs.TAG_OUTCOME, outcome(representative, filled, unmet));
+        } catch (RuntimeException e) {
+            // 태그 키가 지표마다 같아야 Prometheus 가 받는다 — 예상 밖 예외도 outcome 을 채운다.
+            observation.lowCardinalityKeyValue(Obs.TAG_OUTCOME, "ERROR");
+            observation.error(e);
+            throw e;
+        } finally {
+            observation.stop();
         }
     }
 }
