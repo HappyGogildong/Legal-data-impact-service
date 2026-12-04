@@ -213,7 +213,7 @@ p95·p99 는 `_bucket` 이 있어야 나온다. 그래서 `http.server.requests`
 
 ## 5. 부하 테스트 (k6) — before/after로 증명
 
-> **상태: 미착수.** 시나리오·스크립트·결과가 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
+> **상태: 준비 중.** 모의 LLM 서버(§5.1)만 있다. 시나리오·스크립트·결과는 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
 
 각 동시성 결정은 **가설 → k6 재현 → 지표 확인 → 기법 적용 → 재측정** 루프를 거친다.
 
@@ -225,6 +225,34 @@ p95·p99 는 `_bucket` 이 있어야 나온다. 그래서 `http.server.requests`
 | **알림 팬아웃** | 시행일 도래 이벤트에 대량 구독 | `notify.duplicate`·`delivery.lag` | 정확히 한 번 지켜지나 |
 
 **핵심:** single-flight를 "넣으면 좋겠지"로 넣지 않는다. 스탬피드 시나리오로 **100:100을 먼저 관측**하고, 적용 후 **100:1을 증명**한다. 그게 이 기법이 정당한 유일한 근거다.
+
+### 5.1 모의 LLM 서버 (`ops/loadtest/mock-llm/`)
+
+부하 중 실제 Anthropic·OpenAI 는 부르지 않는다 — 비용, 제공사 속도 제한, 결과 재현성 때문. core 는 base-url 만 mock 으로 돌린다(키도 더미로 덮어 실제 과금 경로를 막는다).
+
+```bash
+docker compose exec -T db psql -U lia -d lia -At < ops/loadtest/mock-llm/export-vectors.sql > ops/loadtest/mock-llm/vectors.txt
+node ops/loadtest/mock-llm/server.mjs                     # :8090
+node --test "ops/loadtest/mock-llm/*.test.mjs"
+# core: --spring.ai.anthropic.base-url=http://localhost:8090 --spring.ai.openai.base-url=http://localhost:8090/v1
+#       --spring.ai.anthropic.api-key=mock --spring.ai.openai.api-key=mock
+```
+
+- **질의 규칙:** 「법령명」이 있으면 REFERENCE(그 제목으로 해소), 없으면 DISCOVERY. 정확한 제목은 `GET /api/v1/laws` 에서.
+- **임베딩:** 로컬 DB 실제 벡터 64개 중 입력 해시로 고른다. 랜덤 벡터면 코사인≈0 이라 발견 후보가 0건이다.
+- **지연:** `fixedMs + 출력 토큰 × msPerOutputToken`. Opus 지연은 출력 토큰 수가 거의 정한다(P0 실측 — 아래 표).
+- **조건 설정:** `POST /__mock/reset` 본문으로 실행마다 정한다(예: `{"*":{"errorRate":0.05},"PERSONALIZED":{"fixedMs":5000}}`). 오류는 요청 번호 기반이라 5%면 정확히 20건당 1건이고, `X-Should-Retry: false` 로 SDK 재시도가 건수를 불리지 않는다.
+
+| 경로(`llm_calls.purpose`) | P0 실측(실제 API, 1~2회) | mock 기본값 |
+|---|---|---|
+| CLASSIFY (Haiku) | POST 1.5~2.1s, 출력 120~170 토큰 | 0.3s + 10ms/토큰 |
+| PERSONALIZED (Opus) | POST 22.05s, 출력 2674 토큰(thinking 포함) | 0.3s + 8ms/토큰, 2000~3400 토큰 |
+| DISCOVERY_EMBED | POST 0.32s(첫 호출 2.36s) | 0.32s |
+| ACTION_REVISION·SUMMARY·DIFF | 미측정 | 추정값 |
+
+P0 는 표본이 1~2회라 평균 근처일 뿐 꼬리 지연(p99)은 모른다. 결과는 "지연 N초 가정에서"처럼 조건과 함께 적는다.
+
+**정합성(V4·V5):** `GET /__mock/counters` 의 경로별 값과 `llm_calls WHERE called_at >= startedAt` 를 맞춘다 — `requests − retries` = 행 수, `ok` = `succeeded` 행 수, `inputTokens`·`outputTokens` = 토큰 합(EMBED 는 DISCOVERY_EMBED 와). `lia_records_dropped_total{record="llm_call"}` 이 0 이어야 비교가 성립한다.
 
 ---
 
