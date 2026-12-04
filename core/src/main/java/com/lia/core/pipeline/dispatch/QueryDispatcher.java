@@ -57,7 +57,6 @@ public class QueryDispatcher {
         this.observations = observations;
     }
 
-    /** {@code profileSearch=false} — 프로필 기준 찾기를 쓰지 않는 기본 경로. */
     public DispatchResult dispatch(AnalysisQuery query, String question, Personalization personalization) {
         return dispatch(query, question, personalization, false);
     }
@@ -72,13 +71,11 @@ public class QueryDispatcher {
         Map<QueryType, AnalyzeResponse> filled = new EnumMap<>(QueryType.class);
         Map<QueryType, Unmet> unmet = new EnumMap<>(QueryType.class);
 
-        // Discovery(LOOKUP) — 후보만(D70). 차원 결과가 아니라 discovery 에 담는다.
         if (query.target() instanceof Target.Discovery) {
             return new DispatchResult(query.primaryType(), filled, unmet,
                     discover(question, personalization, profileSearch));
         }
 
-        // Reference — 정본·기준선을 1회 정확 조회(벡터 검색 아님).
         LawRef ref = ((Target.Reference) query.target()).lawRef();
         Optional<Law> lawOpt = laws.find(ref.lawId(), ref.effectiveDate());
         if (lawOpt.isEmpty()) {
@@ -170,7 +167,6 @@ public class QueryDispatcher {
         return reason == null ? "NONE" : reason.reason().name();
     }
 
-    /** 차원 처리 구간을 {@link Obs#DIMENSION} 으로 감싼다. outcome 은 {@code representative} 가 끝난 자리(filled·unmet)에서 읽는다. */
     private void observeDimension(String dimension, QueryType representative, Map<QueryType, AnalyzeResponse> filled,
                                   Map<QueryType, Unmet> unmet, Runnable work) {
         Observation observation = Observation.createNotStarted(Obs.DIMENSION, observations)
