@@ -13,12 +13,18 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
+
 import com.lia.core.domain.analysis.ImpactResult;
 import com.lia.core.domain.law.Article.ChangeType;
 import com.lia.core.domain.law.Article;
 import com.lia.core.domain.law.Law;
 import com.lia.core.domain.user.UserProfile;
 import com.lia.core.lawdata.LawSource;
+import com.lia.core.observability.Obs;
 import com.lia.core.pipeline.analyze.AnalyzeResponse;
 import com.lia.core.pipeline.analyze.InsufficientGroundingException;
 import com.lia.core.pipeline.discover.DiscoveryResult;
@@ -131,17 +137,26 @@ class QueryDispatcherTest {
     final RecordingDiscovery discovery = new RecordingDiscovery();
     final CountingPersonalized personalized = new CountingPersonalized();
     final FakeQuota quota = new FakeQuota();
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    final ObservationRegistry observations = ObservationRegistry.create();
+    {
+        observations.observationConfig().observationHandler(new DefaultMeterObservationHandler(meters));
+    }
 
     static final Personalization USABLE = new Personalization.Usable(
             UUID.fromString("00000000-0000-0000-0000-000000000001"),
             new UserProfile(null, 34, null, null, null, null, null));
 
     private QueryDispatcher dispatcher(FakeLawSource src, DimensionHandler... hs) {
-        return new QueryDispatcher(src, new DimensionHandlerRegistry(List.of(hs)), personalized, quota, discovery);
+        return new QueryDispatcher(src, new DimensionHandlerRegistry(List.of(hs)), personalized, quota, discovery, observations);
     }
 
     private static DispatchResult dispatchAnonymous(QueryDispatcher d, AnalysisQuery q) {
         return d.dispatch(q, "질문", Personalization.anonymous());
+    }
+
+    private Timer dimensionTimer(String dimension, String outcome) {
+        return meters.find(Obs.DIMENSION).tag(Obs.TAG_DIMENSION, dimension).tag(Obs.TAG_OUTCOME, outcome).timer();
     }
 
     private FakeLawSource loaded() {
@@ -410,5 +425,41 @@ class QueryDispatcherTest {
 
         assertTrue(r.filled().containsKey(QueryType.SUMMARY));
         assertEquals(Unmet.Reason.INSUFFICIENT_GROUNDING, r.unmet().get(QueryType.DIFF).reason());
+    }
+
+    @Test
+    void 차원마다_lia_dimension_타이머에_결과가_남는다() {
+        DimensionHandler notReady = new DimensionHandler() {
+            public QueryType type() { return QueryType.DIFF; }
+            public AnalyzeResponse handle(DispatchContext ctx) {
+                throw new NotPrecomputedException("저장본 없음");
+            }
+        };
+        QueryDispatcher d = dispatcher(loaded(), handler(QueryType.SUMMARY, resp("S")), notReady);
+
+        dispatchAnonymous(d, refQuery(Set.of(QueryType.SUMMARY, QueryType.DIFF), QueryType.SUMMARY, false));
+
+        assertEquals(1, dimensionTimer("SUMMARY", "FILLED").count());
+        assertEquals(1, dimensionTimer("DIFF", "NOT_PRECOMPUTED").count());
+    }
+
+    @Test
+    void 개인화_두_차원은_lia_dimension_하나로_남는다() {
+        QueryDispatcher d = dispatcher(loadedWithBaseline());
+
+        d.dispatch(refQuery(Set.of(QueryType.ACTION, QueryType.IMPACT), QueryType.IMPACT, true), "질문", USABLE);
+
+        assertEquals(1, meters.find(Obs.DIMENSION).timers().size());
+        assertEquals(1, dimensionTimer("IMPACT_ACTION", "FILLED").count());
+    }
+
+    @Test
+    void 개인화가_막히면_lia_dimension_을_남기지_않는다() {
+        quota.allow = false;
+        QueryDispatcher d = dispatcher(loadedWithBaseline());
+
+        d.dispatch(refQuery(Set.of(QueryType.IMPACT), QueryType.IMPACT, true), "질문", USABLE);
+
+        assertTrue(meters.find(Obs.DIMENSION).timers().isEmpty(), "처리하지 않은 차원은 지연에 섞지 않는다");
     }
 }

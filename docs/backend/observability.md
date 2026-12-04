@@ -86,6 +86,7 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 | `lia.records.dropped` | counter | `record`·`reason` | 남기지 못한 DB 기록(아래 토큰·비용·질의 이벤트) |
 | `executor.queued` · `executor.active` · `executor.queue.remaining` | gauge | `name=records`·`record` | 웹 기록 대기열 깊이 — 버리기(`queue_full`) 전에 얼마나 쌓이는지 |
 | `tomcat.threads.busy` · `tomcat.threads.config.max` | gauge | — | 요청 스레드 포화(`server.tomcat.mbeanregistry.enabled`) |
+| `lia.dimension` | timer | `dimension`·`outcome` | 온라인 질의의 차원 하나 처리 지연 — Layer A 핸들러 1회, Layer B 호출 1회(`dimension=IMPACT_ACTION` 처럼 요청 차원을 `_` 로 잇는다). `outcome` 은 `FILLED`, 못 채운 사유(`NOT_PRECOMPUTED` 등), 어느 쪽에도 없으면 `NONE`, 예상 밖 예외면 `ERROR`. 입장 전에 막힌 개인화는 남기지 않는다. 지연 분해는 §3.1 |
 
 **배치 지표 — Pushgateway.** 적재 단계(`lia.connector.fetch`·`lia.normalize`·`lia.diff`·`lia.ingest`)와 `lia.batch.*` 는 일회성 `ingest` 컨테이너에서 생겨 Prometheus 가 긁을 틈이 없다. 그래서 batch 프로파일이 Boot 내장 `PrometheusPushGatewayManager` 로 30초마다, 그리고 종료할 때 Pushgateway 에 `job=lia-ingest` 로 밀어 넣고(`shutdown-operation: put` — 다음 실행이 덮어쓸 때까지 마지막 값이 남는다), Prometheus 가 `honor_labels` 로 긁는다. 지표 이름은 `core` 에서 긁은 것과 같다.
 - **실행별 값으로만 읽는다.** 실행마다 프로세스가 새로 떠 카운터가 0부터 다시 센다. 새 값이 이전보다 크면 Prometheus 가 리셋을 알아채지 못해 실행을 넘는 `rate()`·`increase()` 는 틀린다(2026-11-29 실측 — 실제 3건이 1.1로). 패널은 마지막 실행의 `sum/count` 로 계산하고, 여러 실행의 누적은 `ingest_runs` 로 본다.
@@ -94,14 +95,13 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 - 배치 트레이스는 샘플링 100%(운영 compose `ingest`). 하루 한 번 실행이라 10% 로 두면 거의 남지 않는다.
 - 배치도 JVM 지표를 같은 이름으로 밀어 넣으므로 `core` 를 보는 패널은 `job="lia-core"` 로 거른다. `LIA · Overview` 는 질의 경로의 `lia.resolve` 와 `core` 의 JVM·HTTP 만 보여 준다. 로컬 데모 러너(`demo` 프로파일)의 적재 지표는 `core` 에서 나오므로 Explore 에서 본다.
 
-**계획 — 온라인 경로 지연(미구현).** 지금은 총 지연을 Boot 기본 `http_server_requests_seconds` 로, 모델 호출을 Spring AI 내장 관측(`gen_ai.client.operation`)과 `llm_calls` 행으로 본다.
+**계획(미구현).** 온라인 경로 지연은 내장 관측과 `lia.dimension` 으로 본다(§3.1). 처음 계획한 지연 지표는 내장 관측으로 대체했다.
+- `lia.query.latency` → `http.server.requests`
+- `lia.translate.latency` → `spring.ai.chat.client`
+- `lia.rag.retrieve.latency` → `db.vector.client.operation`
 
 | 지표 | 타입 | 태그 | 무엇을 결정하나 |
 |---|---|---|---|
-| `lia.query.latency` | timer | `endpoint`,`dimension` | p50/p95/p99 |
-| `lia.translate.latency` | timer | — | 번역기(Haiku) 지연 |
-| `lia.dimension.latency` | timer | `dimension` | 차원별 지연 — 어디서 시간 쓰나 |
-| `lia.rag.retrieve.latency` | timer | `namespace` | 벡터 검색 지연 |
 | `lia.ingest.upsert.conflict` | counter | — | **적재 동시성 신호**(feature 2) |
 | `lia.notify.delivery.lag` | timer | — | 통지 지연 |
 | `lia.notify.duplicate` | counter | — | **정확히 한 번 위반 감지**(feature 3). 인앱 알림은 `notifications` 의 UNIQUE 가 막는다(D74) — 외부 채널(⑦c) 때 필요 |
@@ -118,7 +118,7 @@ cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 
 ## 3. 트레이싱 — 시간이 어디로 가나
 
-요청 1건의 분산 트레이스 — **목표 모양**이다. 지금 생기는 span 은 HTTP 요청, `lia.resolve`, Spring AI 모델 호출(분류 Haiku·임베딩·Layer B Opus)이고, `dispatch` 아래 차원별 span 은 아직 없다.
+요청 1건의 분산 트레이스 — **목표 모양**이다. 지금 생기는 span 은 HTTP 요청, `lia.resolve`, 차원별 `lia.dimension`, Spring AI `ChatClient`(`spring.ai.chat.client`·`spring.ai.advisor`)와 그 아래 모델 호출(`gen_ai.client.operation`)·HTTP(`okhttp.requests`), 벡터 검색(`db.vector.client.operation`)이다. 인용검증 span 은 아직 없다.
 
 ```
 POST /analyses
@@ -151,6 +151,19 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 | **LLM 호출 구간** | `ChatClient` 호출을 감싼 span (네트워크+큐+추론) | ✅ 별도 span — **"추론 계열"을 나머지와 분리** |
 | **순수 추론**(서버 compute) | 모델이 토큰을 계산하는 시간만 | ❌ 직접 불가 — Anthropic 응답에 server compute 필드 없음 |
 
+**읽는 법 — 지금 있는 지표로 뺀다.** 같은 요청의 트레이스나 같은 구간의 합으로 뺀다.
+
+| 차 | 무엇 |
+|---|---|
+| `http.server.requests` − Σ `gen_ai.client.operation{gen_ai.operation.name=chat}` − Σ `db.vector.client.operation` | ≈ 우리 처리. JDBC 조회도 여기 섞인다(JDBC span 없음). 질의 임베딩은 `db.vector` 안에서 돌므로 `gen_ai` 는 chat 만 뺀다 |
+| `spring.ai.chat.client` − `gen_ai.client.operation` | 구조화 출력 파싱·advisor |
+| `gen_ai.client.operation` − `okhttp.requests` | SDK 직렬화·재시도 대기 |
+| `okhttp.requests` | 네트워크 + 프로바이더 큐·추론 — 프로세스 안에서는 못 나눈다(SDK 클라이언트가 OkHttp `EventListener` 를 열어 두지 않음). 네트워크 왕복은 따로 `curl -w` 로 잰다 |
+
+차원별로는 `lia.dimension{dimension}` 이 그 차원의 `gen_ai`·`db.vector` span 을 품는다.
+
+p95·p99 는 `_bucket` 이 있어야 나온다. 그래서 `http.server.requests`·`gen_ai.client.operation`·`okhttp.requests`·`spring.ai.chat.client`·`lia.dimension` 에 `management.metrics.distribution.slo` 로 버킷 경계를 둔다. 기본 히스토그램은 버킷이 70여 개라 쓰지 않는다.
+
 **순수 추론 근사 — 스트리밍(미구현).** `.stream()`(Spring AI `ChatClient` Flux)을 쓰면 LLM 호출 구간을 둘로 쪼갠다. 최종 응답은 버퍼링해 구조화 JSON으로 돌려주더라도 **내부 스트리밍으로 TTFT를 계측**한다.
 
 - **TTFT**(첫 토큰까지) ≈ 네트워크 + 큐 + **prefill**(프롬프트 처리)
@@ -164,11 +177,11 @@ p99가 튀면 **어느 span인지** 바로 보인다 — Haiku 번역인지, RAG
 
 | 지표 | 의미 |
 |---|---|
-| `query.latency{endpoint,dimension}` | 총 API 지연(사용자 체감) |
-| `llm.call.latency{model,dimension}` | LLM 호출 구간(추론 계열) |
+| ~~`query.latency{endpoint,dimension}`~~ | 총 API 지연 → `http.server.requests` · 차원별 `lia.dimension` |
+| ~~`llm.call.latency{model,dimension}`~~ | LLM 호출 구간 → `gen_ai.client.operation` |
 | `llm.ttft{model}` | 스트리밍 시 TTFT — prefill+큐 근사 |
 | `llm.singleflight.wait` | 병합 대기(추론 아님, 별도) |
-| `rag.retrieve.latency{namespace}` | 벡터 검색(우리 오버헤드) |
+| ~~`rag.retrieve.latency{namespace}`~~ | 벡터 검색 → `db.vector.client.operation` |
 
 항상 `query.latency = 우리 오버헤드(RAG+조립+검증+대기) + Σ llm.call.latency` 로 분해된다.
 

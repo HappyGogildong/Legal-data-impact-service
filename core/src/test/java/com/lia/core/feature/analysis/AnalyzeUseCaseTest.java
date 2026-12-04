@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import com.lia.core.domain.analysis.ImpactResult;
 import com.lia.core.domain.law.Article.ChangeType;
 import com.lia.core.domain.law.Article;
@@ -112,7 +114,7 @@ class AnalyzeUseCaseTest {
         AnalysisEngine engine = new AnalysisEngine(new ContextBuilder(), groundedReasoner(), 3);
         DimensionHandlerRegistry registry =
                 new DimensionHandlerRegistry(List.of(new SummaryHandler(engine, law -> Optional.empty(), new ContextBuilder(), true), new DiffHandler(engine, (law, baseline) -> Optional.empty(), new ContextBuilder(), true)));
-        return new AnalyzeUseCase(planner, new QueryDispatcher(src, registry, new PersonalizedHandler(null), userId -> false, NO_DISCOVERY),
+        return new AnalyzeUseCase(planner, new QueryDispatcher(src, registry, new PersonalizedHandler(null), userId -> false, NO_DISCOVERY, ObservationRegistry.NOOP),
                 (lawId, efYd) -> { recorded.add(lawId + "@" + efYd); return true; }, anonymousGate(), () -> true);
     }
 
@@ -140,7 +142,7 @@ class AnalyzeUseCaseTest {
         OffsetDateTime now = OffsetDateTime.parse("2026-10-28T00:00:00Z");
         StoredProfile stored = new StoredProfile(new UserProfile(null, 34, null, null, null, null, null),
                 storedPolicyVersion, now, now);
-        return new AnalyzeUseCase(planner, new QueryDispatcher(src, registry, new PersonalizedHandler(null), userId -> true, NO_DISCOVERY),
+        return new AnalyzeUseCase(planner, new QueryDispatcher(src, registry, new PersonalizedHandler(null), userId -> true, NO_DISCOVERY, ObservationRegistry.NOOP),
                 (lawId, efYd) -> true, gate(stored, "v1"), () -> true);
     }
 
@@ -207,7 +209,7 @@ class AnalyzeUseCaseTest {
         };
         QueryPlanner planner = new QueryPlanner(translator, new SourceAnalyzer(new FakeLookup()));
         return new AnalyzeUseCase(planner, new QueryDispatcher(new FakeLawSource(), new DimensionHandlerRegistry(List.of()),
-                new PersonalizedHandler(null), userId -> false, NO_DISCOVERY), (lawId, efYd) -> true, anonymousGate(), quota);
+                new PersonalizedHandler(null), userId -> false, NO_DISCOVERY, ObservationRegistry.NOOP), (lawId, efYd) -> true, anonymousGate(), quota);
     }
 
     @Test
@@ -293,7 +295,7 @@ class AnalyzeUseCaseTest {
         AnalysisEngine engine = new AnalysisEngine(new ContextBuilder(), groundedReasoner(), 3);
         AnalyzeUseCase failing = new AnalyzeUseCase(planner,
                 new QueryDispatcher(src, new DimensionHandlerRegistry(List.of(new SummaryHandler(engine, law -> Optional.empty(), new ContextBuilder(), true))),
-                        new PersonalizedHandler(null), userId -> false, NO_DISCOVERY),
+                        new PersonalizedHandler(null), userId -> false, NO_DISCOVERY, ObservationRegistry.NOOP),
                 (lawId, efYd) -> { throw new IllegalStateException("DB 끊김"); }, anonymousGate(), () -> true);
 
         AnalysisOutcome out = failing.analyze("주택법 뭐가 바뀌어?", null, Optional.empty());

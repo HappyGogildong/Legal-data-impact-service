@@ -5,12 +5,17 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
+
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 
 import com.lia.core.domain.law.Law;
 import com.lia.core.domain.user.UserProfile;
 import com.lia.core.lawdata.LawSource;
+import com.lia.core.observability.Obs;
 import com.lia.core.pipeline.analyze.AnalyzeResponse;
 import com.lia.core.pipeline.analyze.InsufficientGroundingException;
 import com.lia.core.pipeline.discover.LawDiscovery;
@@ -39,17 +44,19 @@ public class QueryDispatcher {
     private final PersonalizedHandler personalized;
     private final PersonalizationQuota quota;
     private final LawDiscovery discovery;
+    private final ObservationRegistry observations;
 
     public QueryDispatcher(LawSource laws, DimensionHandlerRegistry registry,
-                           PersonalizedHandler personalized, PersonalizationQuota quota, LawDiscovery discovery) {
+                           PersonalizedHandler personalized, PersonalizationQuota quota, LawDiscovery discovery,
+                           ObservationRegistry observations) {
         this.laws = laws;
         this.registry = registry;
         this.personalized = personalized;
         this.quota = quota;
         this.discovery = discovery;
+        this.observations = observations;
     }
 
-    /** {@code profileSearch=false} — 프로필 기준 찾기를 쓰지 않는 기본 경로. */
     public DispatchResult dispatch(AnalysisQuery query, String question, Personalization personalization) {
         return dispatch(query, question, personalization, false);
     }
@@ -64,13 +71,11 @@ public class QueryDispatcher {
         Map<QueryType, AnalyzeResponse> filled = new EnumMap<>(QueryType.class);
         Map<QueryType, Unmet> unmet = new EnumMap<>(QueryType.class);
 
-        // Discovery(LOOKUP) — 후보만(D70). 차원 결과가 아니라 discovery 에 담는다.
         if (query.target() instanceof Target.Discovery) {
             return new DispatchResult(query.primaryType(), filled, unmet,
                     discover(question, personalization, profileSearch));
         }
 
-        // Reference — 정본·기준선을 1회 정확 조회(벡터 검색 아님).
         LawRef ref = ((Target.Reference) query.target()).lawRef();
         Optional<Law> lawOpt = laws.find(ref.lawId(), ref.effectiveDate());
         if (lawOpt.isEmpty()) {
@@ -100,15 +105,17 @@ public class QueryDispatcher {
                 unmet.put(t, PersonalAdmission.baselineMissing(law));
                 continue;
             }
-            try {
-                filled.put(t, h.handle(ctx));
-            } catch (InsufficientGroundingException e) {
-                unmet.put(t, PersonalAdmission.insufficientGrounding(t));   // 다른 차원은 그대로 — 부분 성공(D69)
-            } catch (NotPrecomputedException e) {
-                unmet.put(t, new Unmet(Unmet.Reason.NOT_PRECOMPUTED, e.getMessage()));   // Opus 호출 없음(D80)
-            } catch (ArticleOutOfScopeException e) {
-                unmet.put(t, new Unmet(e.reason(), e.getMessage()));   // 지목한 조문이 안 바뀜·없음(D82)
-            }
+            observeDimension(t.name(), t, filled, unmet, () -> {
+                try {
+                    filled.put(t, h.handle(ctx));
+                } catch (InsufficientGroundingException e) {
+                    unmet.put(t, PersonalAdmission.insufficientGrounding(t));   // 다른 차원은 그대로 — 부분 성공(D69)
+                } catch (NotPrecomputedException e) {
+                    unmet.put(t, new Unmet(Unmet.Reason.NOT_PRECOMPUTED, e.getMessage()));   // Opus 호출 없음(D80)
+                } catch (ArticleOutOfScopeException e) {
+                    unmet.put(t, new Unmet(e.reason(), e.getMessage()));   // 지목한 조문이 안 바뀜·없음(D82)
+                }
+            });
         }
         if (!personalizedTypes.isEmpty()) {
             dispatchPersonalized(ctx, personalizedTypes, question, personalization, filled, unmet);
@@ -144,10 +151,37 @@ public class QueryDispatcher {
             for (QueryType t : requested) unmet.put(t, refused.get());
             return;
         }
-        try {
-            filled.putAll(personalized.handle(ctx, usable.profile(), question, requested));
-        } catch (InsufficientGroundingException e) {
-            for (QueryType t : requested) unmet.put(t, PersonalAdmission.insufficientGrounding(t));
+        String dimension = requested.stream().map(QueryType::name).collect(Collectors.joining("_"));
+        observeDimension(dimension, requested.iterator().next(), filled, unmet, () -> {
+            try {
+                filled.putAll(personalized.handle(ctx, usable.profile(), question, requested));
+            } catch (InsufficientGroundingException e) {
+                for (QueryType t : requested) unmet.put(t, PersonalAdmission.insufficientGrounding(t));
+            }
+        });
+    }
+
+    private static String outcome(QueryType dimension, Map<QueryType, AnalyzeResponse> filled, Map<QueryType, Unmet> unmet) {
+        if (filled.containsKey(dimension)) return "FILLED";
+        Unmet reason = unmet.get(dimension);
+        return reason == null ? "NONE" : reason.reason().name();
+    }
+
+    private void observeDimension(String dimension, QueryType representative, Map<QueryType, AnalyzeResponse> filled,
+                                  Map<QueryType, Unmet> unmet, Runnable work) {
+        Observation observation = Observation.createNotStarted(Obs.DIMENSION, observations)
+                .lowCardinalityKeyValue(Obs.TAG_DIMENSION, dimension)
+                .start();
+        try (Observation.Scope scope = observation.openScope()) {
+            work.run();
+            observation.lowCardinalityKeyValue(Obs.TAG_OUTCOME, outcome(representative, filled, unmet));
+        } catch (RuntimeException e) {
+            // 태그 키가 지표마다 같아야 Prometheus 가 받는다 — 예상 밖 예외도 outcome 을 채운다.
+            observation.lowCardinalityKeyValue(Obs.TAG_OUTCOME, "ERROR");
+            observation.error(e);
+            throw e;
+        } finally {
+            observation.stop();
         }
     }
 }

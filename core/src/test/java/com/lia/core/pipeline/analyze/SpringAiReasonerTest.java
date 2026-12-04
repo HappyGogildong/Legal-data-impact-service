@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
@@ -59,7 +61,7 @@ class SpringAiReasonerTest {
     @Test
     void thinking_블록이_앞에_와도_본문_JSON을_파싱한다() {
         // 실 Opus 5.5 응답: [thinking(빈 내용), text(JSON)] — 첫 generation 만 보면 "No content to map" 으로 실패했다
-        ImpactResult out = new SpringAiReasoner(replying(thinking(""), text(JSON))).reason(context());
+        ImpactResult out = new SpringAiReasoner(replying(thinking(""), text(JSON)), ObservationRegistry.NOOP).reason(context());
 
         assertEquals("절차가 짧아져요", out.summary());
         assertEquals(List.of("LAW:A@2027-01-01:art:18"), out.claims().get(0).citations());
@@ -83,7 +85,7 @@ class SpringAiReasonerTest {
     void 사용량_기록판은_응답의_모델_토큰_종료_사유를_담는다() {
         UsageCapture capture = new UsageCapture();
 
-        ImpactResult out = new SpringAiReasoner(replyingWithUsage(JSON)).reason(context(), capture);
+        ImpactResult out = new SpringAiReasoner(replyingWithUsage(JSON), ObservationRegistry.NOOP).reason(context(), capture);
 
         assertEquals("절차가 짧아져요", out.summary());
         assertEquals(new LlmUsage("claude-opus-5-5-20261001", 900, 120, 40, 0, "end_turn"), capture.usage());
@@ -91,7 +93,7 @@ class SpringAiReasonerTest {
 
     @Test
     void 요청_모델과_프롬프트_버전을_알린다() {
-        SpringAiReasoner reasoner = new SpringAiReasoner(replying(text(JSON)));
+        SpringAiReasoner reasoner = new SpringAiReasoner(replying(text(JSON)), ObservationRegistry.NOOP);
 
         assertEquals(SpringAiReasoner.MODEL, reasoner.model());
         assertEquals(SpringAiReasoner.PROMPT_VERSION, reasoner.promptVersion());
@@ -99,7 +101,7 @@ class SpringAiReasonerTest {
 
     @Test
     void 요약된_thinking_내용이_있어도_본문만_쓴다() {
-        ImpactResult out = new SpringAiReasoner(replying(thinking("먼저 제18조를 본다…"), text(JSON))).reason(context());
+        ImpactResult out = new SpringAiReasoner(replying(thinking("먼저 제18조를 본다…"), text(JSON)), ObservationRegistry.NOOP).reason(context());
 
         assertEquals("절차가 짧아져요", out.summary());
     }
@@ -203,7 +205,7 @@ class SpringAiReasonerTest {
                 """;
         AnalysisContext ctx = new AnalysisContext(QueryType.IMPACT, "LAW:A@2027-01-01", BLOCKS, ADULT, "내 영향");
 
-        PersonalizedOutput out = new SpringAiReasoner(replying(thinking(""), text(json))).reasonPersonalized(ctx);
+        PersonalizedOutput out = new SpringAiReasoner(replying(thinking(""), text(json)), ObservationRegistry.NOOP).reasonPersonalized(ctx);
 
         assertEquals("B", out.result().meta().layer());
         assertEquals("q1", out.questions().get(0).id());
