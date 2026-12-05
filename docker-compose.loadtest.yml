@@ -1,0 +1,46 @@
+# 부하 테스트 오버레이(#113) — 개발 스택과 다른 프로젝트·볼륨·포트로 띄운다. 사용법: docs/backend/observability.md §5.2
+#   docker compose -p lia-loadtest -f docker-compose.yml -f docker-compose.observability.yml -f docker-compose.loadtest.yml up -d --build db mock-llm core prometheus grafana tempo postgres-exporter cadvisor
+services:
+  db:
+    ports: !override ["15432:5432"]
+
+  mock-llm:
+    image: node:24-alpine
+    command: ["node", "/app/server.mjs"]
+    volumes: ["./ops/loadtest/mock-llm:/app:ro"]
+    ports: ["18090:8090"]
+
+  core:
+    environment:
+      SPRING_AI_ANTHROPIC_BASE_URL: http://mock-llm:8090
+      SPRING_AI_OPENAI_BASE_URL: http://mock-llm:8090/v1
+      ANTHROPIC_API_KEY: mock      # .env 의 실제 키를 덮어 mock 을 빗나간 호출도 401 로 끝나게
+      OPENAI_API_KEY: mock
+      LIA_ANALYSIS_ANONYMOUS_DAILY_LIMIT: "100000000"
+      LIA_PERSONALIZATION_DAILY_LIMIT: "100000000"
+      JAVA_TOOL_OPTIONS: -Xmx512m
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 4g }
+    ports: !override ["18080:8080"]
+    depends_on:
+      mock-llm:
+        condition: service_started
+
+  prometheus:
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--web.enable-remote-write-receiver"]
+    volumes:
+      - ./ops/loadtest/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: !override ["19090:9090"]
+
+  tempo:
+    ports: !override ["13200:3200"]
+
+  grafana:
+    ports: !override ["13001:3000"]
+
+  postgres-exporter:
+    ports: !override []
+
+  cadvisor:
+    ports: !override []

@@ -1,0 +1,22 @@
+# 부하 테스트 전용 — core 를 한 주소로만 수집한다. 개발용 prometheus.yml 은 core:8080 과
+# host.docker.internal:8080 을 함께 수집해, core 가 컨테이너로 뜨면 같은 지표가 두 벌 쌓인다(V1 요청 수가 2배).
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: lia-core
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['core:8080']
+        labels: { service: lia-core }
+
+  - job_name: postgres
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels: { service: postgres }
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels: { service: cadvisor }
