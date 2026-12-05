@@ -6,9 +6,9 @@ public class LlmCallsSince {
     public static void main(String[] args) throws Exception {
         String sql = "select purpose, count(*) rows_, count(*) filter (where succeeded) ok, sum(input_tokens) input, sum(output_tokens) output"
                 + " from llm_calls where called_at >= ? group by 1 order by 1";
-        try (var connection = DriverManager.getConnection("jdbc:postgresql://localhost:5432/lia", "lia", "lia");
+        try (var connection = DriverManager.getConnection(args[0], "lia", "lia");
              var statement = connection.prepareStatement(sql)) {
-            statement.setTimestamp(1, Timestamp.from(Instant.parse(args[0])));
+            statement.setTimestamp(1, Timestamp.from(Instant.parse(args[1])));
             var result = statement.executeQuery();
             System.out.printf("%-16s %5s %4s %7s %7s%n", "purpose", "rows", "ok", "input", "output");
             System.out.println("-".repeat(44));
