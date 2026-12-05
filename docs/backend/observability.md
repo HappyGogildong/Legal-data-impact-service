@@ -266,7 +266,7 @@ docker compose $F up -d db
 # 개발 DB 를 복제한다(처음 한 번, 또는 초기 상태로 되돌릴 때)
 docker exec legislativeimpactanalyzer-db-1 pg_dump -U lia -Fc lia \
   | docker exec -i lia-loadtest-db-1 pg_restore -U lia -d lia --clean --if-exists --no-owner
-docker compose $F up -d --build --wait mock-llm core prometheus grafana tempo postgres-exporter cadvisor
+docker compose $F up -d --build --wait mock-llm mock-oauth core prometheus grafana tempo postgres-exporter cadvisor
 powershell -File ops/loadtest/mock-llm/verify.ps1 -CoreUrl http://localhost:18080 -MockUrl http://localhost:18090 -DbContainer lia-loadtest-db-1
 docker compose $F down        # 볼륨(lia-loadtest_lia_pgdata)은 남는다
 ```
@@ -275,6 +275,7 @@ docker compose $F down        # 볼륨(lia-loadtest_lia_pgdata)은 남는다
 |---|---|---|
 | core | 18080 | CPU 2 · 메모리 4g 제한, `-Xmx512m`, 키는 `mock`, 일일 한도 해제 |
 | mock-llm | 18090 | `ops/loadtest/mock-llm` 을 읽기 전용으로 마운트 — `vectors.txt` 가 있어야 한다 |
+| mock-oauth | 18091 | 로그인용 모의 OAuth2 제공사(§5.3) |
 | db | 15432 | |
 | Prometheus | 19090 | 원격 쓰기 수신 켬 — k6 `K6_PROMETHEUS_RW_SERVER_URL=http://localhost:19090/api/v1/write` |
 | Grafana | 13001 | |
@@ -282,6 +283,21 @@ docker compose $F down        # 볼륨(lia-loadtest_lia_pgdata)은 남는다
 
 - **Prometheus 설정은 `ops/loadtest/prometheus.yml`** 을 쓴다. 개발용은 `core:8080` 과 `host.docker.internal:8080` 을 함께 수집해, core 가 컨테이너로 뜨면 요청 수(V1)가 두 배로 잡힌다.
 - **core 제한값**은 운영 인스턴스 크기에 맞춘 출발점이다. 바꾸면 결과에 함께 적는다.
+
+### 5.3 부하 스택 로그인 (`ops/loadtest/mock-oauth/`)
+
+Layer B 는 로그인 사용자만 탄다. 부하 스택은 core 의 `google` 등록을 mock-oauth 로 돌려, VU 마다 다른 계정으로 **실제 OAuth2 로그인 흐름**을 밟는다(성공 핸들러·세션 쿠키·CSRF 그대로, core 코드 변경 없음). scope 에서 `openid` 를 빼 OIDC 대신 user-info 경로로 로그인한다.
+
+1. `GET :18080/oauth2/authorization/google` → 302 (Location 은 `:18091/oauth/authorize?...`)
+2. 그 주소에 `login_hint=<subject>` 를 붙여 요청 → 302 로 core 콜백(`code=<subject>`)
+3. 콜백 요청 → `JSESSIONID` 발급, 302 `{frontend-url}/login/done` (따라가지 않는다)
+
+subject(`[A-Za-z0-9_-]{1,64}`)가 곧 code·access token 이라 mock 은 상태가 없다. 같은 subject 는 언제나 같은 계정(`accounts.provider_id`)이다. 쓰기 요청은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보낸다. 쿠키가 없으면 첫 쓰기가 403 을 받으면서 발급된다.
+
+```bash
+node --test "ops/loadtest/mock-oauth/*.test.mjs"
+node ops/loadtest/mock-oauth/verify.mjs http://localhost:18080 lia-loadtest-db-1   # 로그인·계정 분리·재로그인 멱등·CSRF·PERSONALIZED 기록
+```
 
 ---
 
