@@ -213,7 +213,7 @@ p95·p99 는 `_bucket` 이 있어야 나온다. 그래서 `http.server.requests`
 
 ## 5. 부하 테스트 (k6) — before/after로 증명
 
-> **상태: 준비 중.** 모의 LLM 서버(§5.1)만 있다. 시나리오·스크립트·결과는 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
+> **상태: 준비 중.** 모의 LLM 서버(§5.1)와 로컬 부하 스택(§5.2)만 있다. 시나리오·스크립트·결과는 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
 
 각 동시성 결정은 **가설 → k6 재현 → 지표 확인 → 기법 적용 → 재측정** 루프를 거친다.
 
@@ -255,6 +255,33 @@ mock 과 core 가 떠 있으면 `ops/loadtest/mock-llm/verify.ps1` 이 정상 �
 P0 는 표본이 1~2회라 평균 근처일 뿐 꼬리 지연(p99)은 모른다. 결과는 "지연 N초 가정에서"처럼 조건과 함께 적는다.
 
 **정합성(V4·V5):** `GET /__mock/counters` 의 경로별 값과 `llm_calls WHERE called_at >= startedAt` 를 맞춘다 — `requests − retries` = 행 수, `ok` = `succeeded` 행 수, `inputTokens`·`outputTokens` = 토큰 합(EMBED 는 DISCOVERY_EMBED 와). `lia_records_dropped_total{record="llm_call"}` 이 0 이어야 비교가 성립한다.
+
+### 5.2 로컬 부하 스택 (`docker-compose.loadtest.yml`)
+
+개발 스택과 **프로젝트·DB 볼륨·포트를 모두 나눈** 별도 스택이다. 부하로 쌓이는 `llm_calls`·분석 기록이 개발 DB 를 더럽히지 않고, 두 스택을 동시에 띄울 수 있다.
+
+```bash
+F="-p lia-loadtest -f docker-compose.yml -f docker-compose.observability.yml -f docker-compose.loadtest.yml"
+docker compose $F up -d db
+# 개발 DB 를 복제한다(처음 한 번, 또는 초기 상태로 되돌릴 때)
+docker exec legislativeimpactanalyzer-db-1 pg_dump -U lia -Fc lia \
+  | docker exec -i lia-loadtest-db-1 pg_restore -U lia -d lia --clean --if-exists --no-owner
+docker compose $F up -d --build --wait mock-llm core prometheus grafana tempo postgres-exporter cadvisor
+powershell -File ops/loadtest/mock-llm/verify.ps1 -CoreUrl http://localhost:18080 -MockUrl http://localhost:18090 -JdbcUrl jdbc:postgresql://localhost:15432/lia
+docker compose $F down        # 볼륨(lia-loadtest_lia_pgdata)은 남는다
+```
+
+| 서비스 | 호스트 포트 | 비고 |
+|---|---|---|
+| core | 18080 | CPU 2 · 메모리 4g 제한, `-Xmx512m`, 키는 `mock`, 일일 한도 해제 |
+| mock-llm | 18090 | `ops/loadtest/mock-llm` 을 읽기 전용으로 마운트 — `vectors.txt` 가 있어야 한다 |
+| db | 15432 | |
+| Prometheus | 19090 | 원격 쓰기 수신 켬 — k6 `K6_PROMETHEUS_RW_SERVER_URL=http://localhost:19090/api/v1/write` |
+| Grafana | 13001 | |
+| Tempo | 13200 | |
+
+- **Prometheus 설정은 `ops/loadtest/prometheus.yml`** 을 쓴다. 개발용은 `core:8080` 과 `host.docker.internal:8080` 을 함께 수집해, core 가 컨테이너로 뜨면 요청 수(V1)가 두 배로 잡힌다.
+- **core 제한값**은 운영 인스턴스 크기에 맞춘 출발점이다. 바꾸면 결과에 함께 적는다.
 
 ---
 
