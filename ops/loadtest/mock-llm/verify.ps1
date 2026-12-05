@@ -1,16 +1,10 @@
-﻿# mock 과 mock 에 붙은 core 가 떠 있을 때 실행한다. 부하 테스트 스택: -CoreUrl http://localhost:18080 -MockUrl http://localhost:18090 -JdbcUrl jdbc:postgresql://localhost:15432/lia — docs/backend/observability.md §5.2
-# DB 조회는 docker exec 대신 JDBC 로 한다: Docker 엔진이 멈춰도 5432 만 열려 있으면 된다.
+﻿# mock 과 mock 에 붙은 core 가 떠 있을 때 실행한다. 부하 테스트 스택: -CoreUrl http://localhost:18080 -MockUrl http://localhost:18090 -DbContainer lia-loadtest-db-1 — docs/backend/observability.md §5.2
 param(
     [string]$CoreUrl = 'http://localhost:8080',
     [string]$MockUrl = 'http://localhost:8090',
-    [string]$JdbcUrl = 'jdbc:postgresql://localhost:5432/lia'
+    [string]$DbContainer = 'legislativeimpactanalyzer-db-1'
 )
 $ErrorActionPreference = 'Stop'
-
-$java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java' }
-$jdbcJar = Get-ChildItem "$env:USERPROFILE\.gradle\caches\modules-2\files-2.1\org.postgresql\postgresql" -Recurse -Filter 'postgresql-*.jar' |
-    Where-Object Name -notlike '*-sources.jar' | Sort-Object Name -Descending | Select-Object -First 1
-if (-not $jdbcJar) { throw 'PostgreSQL JDBC jar 가 Gradle 캐시에 없다 — core 를 한 번 빌드한다' }
 
 function Send-Query($query) {
     $bytes = [Text.Encoding]::UTF8.GetBytes((@{ query = $query } | ConvertTo-Json))
@@ -25,7 +19,7 @@ function Show-Comparison($startedAt) {
             error = $counters.error; inputTokens = $counters.inputTokens; outputTokens = $counters.outputTokens }
     } | Format-Table -AutoSize | Out-String | Write-Host
     Write-Host "[DB llm_calls since $startedAt]" -ForegroundColor Cyan
-    & $java -cp $jdbcJar.FullName "$PSScriptRoot\LlmCallsSince.java" $JdbcUrl $startedAt
+    docker exec $DbContainer psql -U lia -d lia -c "select purpose, count(*) as rows, count(*) filter (where succeeded) ok, sum(input_tokens) input, sum(output_tokens) output from llm_calls where called_at >= '$startedAt' group by 1 order by 1"
 }
 
 Write-Host '=== 1. 정상 경로 ===' -ForegroundColor Yellow

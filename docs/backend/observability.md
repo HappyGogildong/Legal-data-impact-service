@@ -238,7 +238,7 @@ node --test "ops/loadtest/mock-llm/*.test.mjs"
 #       --spring.ai.anthropic.api-key=mock --spring.ai.openai.api-key=mock
 ```
 
-mock 과 core 가 떠 있으면 `ops/loadtest/mock-llm/verify.ps1` 이 정상 경로(REFERENCE·DISCOVERY)와 오류 주입(CLASSIFY 50%)을 돌리고, 각각 mock 카운터와 `llm_calls` 를 나란히 찍는다(PowerShell, `JAVA_HOME` 필요).
+mock 과 core 가 떠 있으면 `ops/loadtest/mock-llm/verify.ps1` 이 정상 경로(REFERENCE·DISCOVERY)와 오류 주입(CLASSIFY 50%)을 돌리고, 각각 mock 카운터와 `llm_calls` 를 나란히 찍는다(PowerShell).
 
 - **질의 규칙:** 「법령명」이 있으면 REFERENCE(그 제목으로 해소), 없으면 DISCOVERY. 정확한 제목은 `GET /api/v1/laws` 에서.
 - **임베딩:** 로컬 DB 실제 벡터 64개 중 입력 해시로 고른다. 랜덤 벡터면 코사인≈0 이라 발견 후보가 0건이다.
@@ -267,7 +267,7 @@ docker compose $F up -d db
 docker exec legislativeimpactanalyzer-db-1 pg_dump -U lia -Fc lia \
   | docker exec -i lia-loadtest-db-1 pg_restore -U lia -d lia --clean --if-exists --no-owner
 docker compose $F up -d --build --wait mock-llm core prometheus grafana tempo postgres-exporter cadvisor
-powershell -File ops/loadtest/mock-llm/verify.ps1 -CoreUrl http://localhost:18080 -MockUrl http://localhost:18090 -JdbcUrl jdbc:postgresql://localhost:15432/lia
+powershell -File ops/loadtest/mock-llm/verify.ps1 -CoreUrl http://localhost:18080 -MockUrl http://localhost:18090 -DbContainer lia-loadtest-db-1
 docker compose $F down        # 볼륨(lia-loadtest_lia_pgdata)은 남는다
 ```
 
