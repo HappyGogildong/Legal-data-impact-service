@@ -98,6 +98,28 @@ node ops/loadtest/k6/run.mjs stampede   # 로그인 20명이 같은 Layer B 질�
 - **스탬피드:** `STAMPEDE_VUS` 로 인원을 바꾼다. 보고서의 PERSONALIZED 기대 수(=요청 수)와 mock 수신·`llm_calls` 행 수가 같으면 중복 호출이 그대로 나간 것이다(single-flight 없음).
 - **경로 이름:** k6 `name` 태그는 Spring `uri` 라벨과 같다. 로그인 시작·콜백은 Spring 에선 `REDIRECTION`, CSRF 첫 쓰기 403 은 `UNKNOWN` 으로 잡힌다.
 
+### AWS 에서 — 본 측정
+
+본 측정은 운영과 같은 사양의 AWS 환경에서 한다. 위 환경 한계 중 CPU 종류·버스트 크레딧·이웃 컨테이너·k6 호스트 공유가 사라진다. 로컬 스택은 스크립트 개발과 smoke 용으로 남긴다.
+
+| 인스턴스 | 사양 | 담는 것 |
+|---|---|---|
+| `lia-loadtest-sut` | EC2 t4g.medium, 크레딧 unlimited, ap-northeast-2b(운영과 같음) | 운영 compose 그대로(caddy·core·Prometheus·Pushgateway·Tempo·Grafana) + `ops/loadtest/aws/sut.override.yml` |
+| `lia-loadtest-db` | RDS PostgreSQL 16 db.t4g.micro, gp3 20GB, ap-northeast-2c(운영과 같음) | 로컬 부하 DB 덤프 + 시드 |
+| `lia-loadtest-loadgen` | EC2 c7g.xlarge, 같은 AZ | k6 · mock-llm · mock-oauth · Prometheus(k6 원격 쓰기 + core 수집) |
+
+```bash
+ops/loadtest/aws/stack.sh up            # 만들기·적재·기동(과금 시작). 이미지 태그 기본 main
+ops/loadtest/aws/stack.sh run target    # 부하 발생기에서 run.mjs — 보고서는 버킷 reports/
+ops/loadtest/aws/stack.sh reports       # 보고서를 docs/loadtest/reports 로
+ops/loadtest/aws/stack.sh down          # 전부 삭제(과금 끝) — reports 먼저
+```
+
+- 접속은 SSM 이다. 부하 발생기 Prometheus 는 `aws ssm start-session --target <loadgen> --document-name AWS-StartPortForwardingSession --parameters portNumber=19090,localPortNumber=19090` 로 연다.
+- 운영 자원과 이름·보안 그룹·IAM 역할을 나눈다. core 는 DB 마스터 계정으로 붙고, 경보 웹훅은 닿지 않는 주소다.
+- 첫 실행은 JVM 워밍업·DB 캐시 때문에 느리다. 2026-12-06 smoke 첫 회는 읽기 p95 227ms · 분석 overhead p95 1,771ms 로 불통과, 바로 다음 회는 58ms · 259ms 로 통과했다. 본 측정 전에 smoke 를 한 번 돌려 데운다.
+- AWS smoke 의 V1 은 k6 94 = Prometheus 94 였다.
+
 ## 측정 도구 확인(2026-12-06)
 
 smoke 는 커밋 ca38d2c 로, 스탬피드·단계 축소 시험은 같은 부하 로직의 커밋 전 작업본으로 돌렸다.
