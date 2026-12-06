@@ -1,5 +1,5 @@
 -- 부하 테스트 사용자 1,000명(google user-1..user-1000) — 계정·동의·프로필·북마크·구독·이력과 최근 30일 조회 수.
--- 다시 돌리면 같은 상태로 되돌아간다(부하 실행이 남긴 이 사용자들의 북마크·구독·이력도 지운다). user-% 가 아닌 계정은 건드리지 않는다.
+-- 다시 돌리면 같은 상태로 되돌아간다(부하 실행이 남긴 이 사용자들의 북마크·구독·이력과 최근 30일 조회 수도). user-% 가 아닌 계정은 건드리지 않는다.
 --   docker exec -i lia-loadtest-db-1 psql -U lia -d lia -v ON_ERROR_STOP=1 < ops/loadtest/seed/seed.sql
 -- 처리방침 버전이 core 의 lia.privacy.policy-version 과 다르면 Layer B 가 동의 만료로 막는다: -v policy_version=...
 \if :{?policy_version}
@@ -100,13 +100,21 @@ SELECT user_id, 'seed-' || law_id, '「' || title || '」 뭐가 바뀌어?', la
 FROM seed_picks WHERE kind = 'history'
 ON CONFLICT (user_id, analysis_id) DO NOTHING;
 
--- 최근 30일 조회 수 — 앞 순위일수록 많이(1/순위), 날마다 ±50%
-INSERT INTO law_views_daily (law_id, effective_date, view_date, views)
+-- 최근 30일 조회 수 — 앞 순위일수록 많이(1/순위), 날마다 ±50%. 이 기간의 다른 행(부하 실행의 조회 신호)은 지워
+-- 실행마다 같은 자주 찾는 법령 순위에서 출발한다
+CREATE TEMP TABLE seed_views ON COMMIT DROP AS
 SELECT l.law_id, l.effective_date, d.view_date,
-       floor(300.0 / l.rank * (0.5 + (hashtext('views:' || l.law_id || ':' || d.view_date)::bigint & 2147483647) / 2147483648.0))::int
+       floor(300.0 / l.rank * (0.5 + (hashtext('views:' || l.law_id || ':' || d.view_date)::bigint & 2147483647) / 2147483648.0))::int AS views
 FROM seed_laws l
 CROSS JOIN (SELECT (timezone('Asia/Seoul', now())::date - offset_days) AS view_date FROM generate_series(0, 29) offset_days) d
-WHERE l.rank <= 300
+WHERE l.rank <= 300;
+
+DELETE FROM law_views_daily v
+WHERE v.view_date > timezone('Asia/Seoul', now())::date - 30
+  AND NOT EXISTS (SELECT 1 FROM seed_views s
+                  WHERE s.law_id = v.law_id AND s.effective_date = v.effective_date AND s.view_date = v.view_date);
+INSERT INTO law_views_daily (law_id, effective_date, view_date, views)
+SELECT law_id, effective_date, view_date, views FROM seed_views
 ON CONFLICT (law_id, effective_date, view_date) DO UPDATE SET views = excluded.views;
 
 COMMIT;
