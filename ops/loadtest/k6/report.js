@@ -60,7 +60,7 @@ export function report(data, { scenario, plan }) {
   const requestsSelector = 'http_server_requests_seconds_count{job="lia-core",uri!~"/actuator.*"}';
   const promRows = [
     ['V1 요청 수(서버)', `\`sum(${requestsSelector} ${at}) - sum(${requestsSelector} @ ${unix(setupAt) - 1})\``, `k6 ${coreRequests} 와 ±1%`],
-    ['core CPU 최대(코어)', `\`max_over_time(rate(process_cpu_seconds_total{job="lia-core"}[30s])[${window}:5s] ${at})\``, '상한 2'],
+    ['core CPU 최대(코어)', `\`max_over_time((rate(process_cpu_time_ns_total{job="lia-core"}[30s]) / 1e9)[${window}:5s] ${at})\``, '상한 2'],
     ['core CPU 쓰로틀 비율', `\`sum(increase(container_cpu_cfs_throttled_periods_total{id=~"/docker/${coreId}.*"}[${window}] ${at})) / sum(increase(container_cpu_cfs_periods_total{id=~"/docker/${coreId}.*"}[${window}] ${at}))\``, ''],
     ['db CPU 최대(코어)', `\`max_over_time(rate(container_cpu_usage_seconds_total{id=~"/docker/${dbId}.*"}[30s])[${window}:5s] ${at})\``, '상한 2'],
     ['Hikari 대기 최대', `\`max_over_time(hikaricp_connections_pending[${window}] ${at})\``, '풀 10'],
