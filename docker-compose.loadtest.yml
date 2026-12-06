@@ -1,20 +1,30 @@
 # 부하 테스트 오버레이(#113) — 개발 스택과 다른 프로젝트·볼륨·포트로 띄운다. 사용법: docs/backend/observability.md §5.2
 #   docker compose -p lia-loadtest -f docker-compose.yml -f docker-compose.observability.yml -f docker-compose.loadtest.yml up -d --build db mock-llm mock-oauth core prometheus grafana tempo postgres-exporter cadvisor
+# CPU 상한 합(8.25)을 호스트 논리 CPU 12개보다 작게 둬 k6 몫을 남긴다 — 근거·한계: docs/loadtest/README.md
 services:
   db:
     ports: !override ["15432:5432"]
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1g }
 
   mock-llm:
     image: node:24-alpine
     command: ["node", "/app/server.mjs"]
     volumes: ["./ops/loadtest/mock-llm:/app:ro"]
     ports: ["18090:8090"]
+    deploy:
+      resources:
+        limits: { cpus: "1" }
 
   mock-oauth:
     image: node:24-alpine
     command: ["node", "/app/server.mjs"]
     volumes: ["./ops/loadtest/mock-oauth:/app:ro"]
     ports: ["127.0.0.1:18091:8091"]
+    deploy:
+      resources:
+        limits: { cpus: "0.5" }
 
   core:
     environment:
@@ -49,15 +59,30 @@ services:
     volumes:
       - ./ops/loadtest/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports: !override ["19090:9090"]
+    deploy:
+      resources:
+        limits: { cpus: "1" }
 
   tempo:
     ports: !override ["13200:3200"]
+    deploy:
+      resources:
+        limits: { cpus: "0.5" }
 
   grafana:
     ports: !override ["13001:3000"]
+    deploy:
+      resources:
+        limits: { cpus: "0.5" }
 
   postgres-exporter:
     ports: !override []
+    deploy:
+      resources:
+        limits: { cpus: "0.25" }
 
   cadvisor:
     ports: !override []
+    deploy:
+      resources:
+        limits: { cpus: "0.5" }
