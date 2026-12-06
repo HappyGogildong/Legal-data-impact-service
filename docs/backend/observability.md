@@ -213,7 +213,7 @@ p95·p99 는 `_bucket` 이 있어야 나온다. 그래서 `http.server.requests`
 
 ## 5. 부하 테스트 (k6) — before/after로 증명
 
-> **상태: 준비 중.** 모의 LLM 서버(§5.1)·로컬 부하 스택(§5.2)·로그인(§5.3)·부하 모델(§5.4)까지 있다. 시나리오·스크립트·결과는 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
+> **상태: 도구 준비 완료, 결과 없음.** 모의 LLM 서버(§5.1)·로컬 부하 스택(§5.2)·로그인(§5.3)·부하 모델(§5.4)에 k6 시나리오(지속 부하·단계 부하·스탬피드)와 사용자 시드가 있다. 목표·기준·실행법·결과 기록은 [[loadtest/README|부하 테스트 기록]]. 적재 중 조회·알림 팬아웃 시나리오와 아래 `ingest.upsert.conflict`·`notify.*` 지표는 미구현(§2 계획)이다.
 
 각 동시성 결정은 **가설 → k6 재현 → 지표 확인 → 기법 적용 → 재측정** 루프를 거친다.
 
@@ -276,7 +276,7 @@ docker compose $F down        # 볼륨(lia-loadtest_lia_pgdata)은 남는다
 | core | 18080 | CPU 2 · 메모리 4g 제한, `-Xmx512m`, 키는 `mock`, 일일 한도 해제 |
 | mock-llm | 18090 | `ops/loadtest/mock-llm` 을 읽기 전용으로 마운트 — `vectors.txt` 가 있어야 한다 |
 | mock-oauth | 18091 | 로그인용 모의 OAuth2 제공사(§5.3) |
-| db | 15432 | |
+| db | 15432 | CPU 2 · 메모리 1g 제한(RDS db.t4g.micro) |
 | Prometheus | 19090 | 원격 쓰기 수신 켬 — k6 `K6_PROMETHEUS_RW_SERVER_URL=http://localhost:19090/api/v1/write` |
 | Grafana | 13001 | |
 | Tempo | 13200 | |
@@ -341,6 +341,6 @@ node ops/loadtest/mock-oauth/verify.mjs http://localhost:18080 lia-loadtest-db-1
 2. ✅ `docker-compose.observability.yml` — Prometheus·Grafana·Tempo·postgres-exporter(로컬). 운영은 `ops/deploy/docker-compose.prod.yml`(postgres-exporter 없음).
 3. ✅ Grafana 대시보드 4개: `LIA · Overview`(지연·JVM), `LIA · Requests`·`LIA · Token & Cost`(D83), `LIA · Batch`(D63). 경보 11개(배치 6·서비스 5, Discord).
 4. 🟡 Micrometer Tracing + OTLP → Tempo ✅. 구조화 JSON 로그 → **Loki**(trace-id 상관) ⬜.
-5. ⬜ k6 스탬피드 시나리오 — 스탬피드 **관측**(기법 적용은 그 다음).
+5. 🟡 k6 스탬피드 시나리오 ✅(`stampede`) — 스탬피드 **관측** ⬜(기법 적용은 그 다음).
 
 > 관측이 서기 전에는 [[concurrency-and-reliability]]의 기법을 **넣지 않는다.** 이 문서가 그 순서를 강제한다.
