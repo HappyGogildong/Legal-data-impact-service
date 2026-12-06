@@ -22,18 +22,20 @@ test('a full authorize -> token -> userinfo round trip yields the login_hint as 
   assert.deepEqual(user, { status: 200, body: { sub: 'user-7', email: 'user-7@loadtest.invalid' } });
 });
 
-test('the same subject always maps to the same identity (no server state)', () => {
-  const subjectOf = () => {
-    const code = new URL(authorize({ redirect_uri: CALLBACK, state: 's', login_hint: 'user-1' }).headers.location).searchParams.get('code');
-    return userinfo(`Bearer ${token({ grant_type: 'authorization_code', code }).body.access_token}`).body.sub;
-  };
-  assert.equal(subjectOf(), subjectOf());
+test('authorize keeps the callback query and adds state only when given', () => {
+  const withQuery = new URL(authorize({ redirect_uri: `${CALLBACK}?keep=1`, state: 's', login_hint: 'user-1' }).headers.location);
+  assert.equal(withQuery.searchParams.get('keep'), '1');
+  assert.equal(withQuery.searchParams.get('code'), 'user-1');
+
+  const withoutState = new URL(authorize({ redirect_uri: CALLBACK, login_hint: 'user-1' }).headers.location);
+  assert.equal(withoutState.searchParams.has('state'), false);
 });
 
 test('authorize rejects a missing or unsafe login_hint and a bad redirect_uri', () => {
   assert.equal(authorize({ redirect_uri: CALLBACK, state: 's' }).status, 400);
-  assert.equal(authorize({ redirect_uri: CALLBACK, state: 's', login_hint: 'a b' }).status, 400);
-  assert.equal(authorize({ redirect_uri: CALLBACK, state: 's', login_hint: 'x'.repeat(65) }).status, 400);
+  assert.equal(authorize({ redirect_uri: CALLBACK, state: 's', login_hint: '109876543210987654321' }).status, 400, 'a real Google sub');
+  assert.equal(authorize({ redirect_uri: CALLBACK, state: 's', login_hint: 'admin' }).status, 400);
+  assert.equal(authorize({ redirect_uri: CALLBACK, state: 's', login_hint: 'user-1 ' }).status, 400);
   assert.equal(authorize({ redirect_uri: 'not a url', state: 's', login_hint: 'user-1' }).status, 400);
 });
 
@@ -42,6 +44,7 @@ test('token and userinfo reject what authorize could not have issued', () => {
   assert.equal(token({ grant_type: 'authorization_code', code: 'a/b' }).status, 400);
   assert.equal(userinfo(undefined).status, 401);
   assert.equal(userinfo('Bearer a/b').status, 401);
+  assert.equal(userinfo('Bearer 109876543210987654321').status, 401);
 });
 
 test('unknown paths are 404', () => {

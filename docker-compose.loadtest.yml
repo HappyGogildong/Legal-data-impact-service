@@ -14,11 +14,10 @@ services:
     image: node:24-alpine
     command: ["node", "/app/server.mjs"]
     volumes: ["./ops/loadtest/mock-oauth:/app:ro"]
-    ports: ["18091:8091"]
+    ports: ["127.0.0.1:18091:8091"]
 
   core:
     environment:
-      # 구글 등록을 mock-oauth 로 돌린다. openid 를 빼 OIDC(id_token·JWKS) 대신 user-info 경로로 로그인한다
       SPRING_PROFILES_ACTIVE: oauth
       LIA_OAUTH_REGISTRATION_GOOGLE_CLIENT_ID: mock
       LIA_OAUTH_REGISTRATION_GOOGLE_CLIENT_SECRET: mock
@@ -26,6 +25,8 @@ services:
       LIA_OAUTH_PROVIDER_GOOGLE_AUTHORIZATION_URI: http://localhost:18091/oauth/authorize   # 브라우저·k6 가 따라가는 주소라 호스트 포트
       LIA_OAUTH_PROVIDER_GOOGLE_TOKEN_URI: http://mock-oauth:8091/oauth/token
       LIA_OAUTH_PROVIDER_GOOGLE_USER_INFO_URI: http://mock-oauth:8091/oauth/userinfo
+      LIA_OAUTH_REGISTRATION_KAKAO_CLIENT_ID: ""
+      LIA_OAUTH_REGISTRATION_NAVER_CLIENT_ID: ""
       SPRING_AI_ANTHROPIC_BASE_URL: http://mock-llm:8090
       SPRING_AI_OPENAI_BASE_URL: http://mock-llm:8090/v1
       ANTHROPIC_API_KEY: mock      # .env 의 실제 키를 덮어 mock 을 빗나간 호출도 401 로 끝나게
@@ -36,7 +37,7 @@ services:
     deploy:
       resources:
         limits: { cpus: "2", memory: 4g }
-    ports: !override ["18080:8080"]
+    ports: !override ["127.0.0.1:18080:8080"]
     depends_on:
       mock-llm:
         condition: service_started

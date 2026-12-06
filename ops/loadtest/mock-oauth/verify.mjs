@@ -54,6 +54,7 @@ for (const subject of ['user-1', 'user-2']) {
   assert.equal(account.status, 200, `${subject} is logged in`);
   console.log(`${subject}: GET /api/v1/account -> ${account.status} ${await account.text()} user_id=${userIdOf(subject)}`);
 }
+assert.ok(userIdOf('user-1') && userIdOf('user-2'), 'both subjects have accounts');
 assert.notEqual(userIdOf('user-1'), userIdOf('user-2'), 'distinct subjects map to distinct accounts');
 
 const before = userIdOf('user-1');

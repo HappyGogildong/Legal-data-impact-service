@@ -1,21 +1,18 @@
 import http from 'node:http';
 
-/** @typedef {{status:number, headers?:Record<string,string>, body?:object}} Reply */
-
-// 저장소 없이 subject 를 code·access token 에 그대로 싣는다 — 재시작·재시도해도 같은 subject 는 같은 계정이 된다
-const SUBJECT = /^[A-Za-z0-9_-]{1,64}$/;
+// 숫자뿐인 실제 구글 sub 를 받지 않는다 — 부하 DB 는 개발 DB 복제본이라 실제 계정이 들어 있다
+const SUBJECT = /^user-[0-9]{1,9}$/;
 const TOKEN_LIFETIME_SECONDS = 3600;
 
 const invalid = (status, error) => ({ status, body: { error } });
 
-/** 요청 하나 → 응답. 이 서버의 프로토콜 지식은 여기에만 있다. */
 export function planOAuth({ method, url, authorization, form }) {
   const { pathname, searchParams } = new URL(url, 'http://mock');
 
   if (method === 'GET' && pathname === '/oauth/authorize') {
     const subject = searchParams.get('login_hint');
     const redirectUri = searchParams.get('redirect_uri');
-    if (!SUBJECT.test(subject ?? '')) return invalid(400, 'login_hint must match [A-Za-z0-9_-]{1,64}');
+    if (!SUBJECT.test(subject ?? '')) return invalid(400, 'login_hint must match user-<number>');
     if (!URL.canParse(redirectUri ?? '')) return invalid(400, 'invalid redirect_uri');
     const location = new URL(redirectUri);
     location.searchParams.set('code', subject);
@@ -46,7 +43,12 @@ async function readText(req) {
 }
 
 async function handle(req, res) {
-  const reply = planOAuth({ method: req.method, url: req.url, authorization: req.headers.authorization, form: await readText(req) });
+  let reply;
+  try {
+    reply = planOAuth({ method: req.method, url: req.url, authorization: req.headers.authorization, form: await readText(req) });
+  } catch (error) {
+    reply = invalid(500, error.message);
+  }
   if (reply.status >= 400) console.error(`${reply.status} ${req.method} ${req.url}: ${reply.body.error}`);
   const headers = reply.body ? { 'content-type': 'application/json', ...reply.headers } : reply.headers;
   res.writeHead(reply.status, headers).end(reply.body ? JSON.stringify(reply.body) : undefined);
