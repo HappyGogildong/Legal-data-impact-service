@@ -16,6 +16,14 @@ services:
       SPRING_AI_OPENAI_BASE_URL: http://${LOADGEN_IP:?}:18090/v1
       LIA_PERSONALIZATION_DAILY_LIMIT: "100000000"
 
+  node-exporter:             # 운영에 없는 컨테이너 — VM 전체 CPU·메모리를 부하 발생기 Prometheus 가 수집(보안 그룹이 부하 발생기에만 연다)
+    image: prom/node-exporter:v1.8.2
+    command: ["--path.rootfs=/host"]
+    network_mode: host
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
+    restart: unless-stopped
+
   grafana:
     environment:
       LIA_DB_USER: postgres

@@ -58,7 +58,8 @@ ensure_role() {
   aws iam put-role-policy --role-name "$NAME-ec2-role" --policy-name "$NAME-access" --policy-document "{
     \"Version\":\"2012-10-17\",\"Statement\":[
       {\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/*\"},
-      {\"Effect\":\"Allow\",\"Action\":\"ssm:GetParameter\",\"Resource\":\"arn:aws:ssm:$AWS_DEFAULT_REGION:$ACCOUNT:parameter$PARAM_PATH/*\"}]}"
+      {\"Effect\":\"Allow\",\"Action\":\"ssm:GetParameter\",\"Resource\":\"arn:aws:ssm:$AWS_DEFAULT_REGION:$ACCOUNT:parameter$PARAM_PATH/*\"},
+      {\"Effect\":\"Allow\",\"Action\":[\"cloudwatch:GetMetricData\",\"cloudwatch:ListMetrics\",\"cloudwatch:DescribeAlarmsForMetric\",\"ec2:DescribeInstances\",\"ec2:DescribeRegions\",\"tag:GetResources\"],\"Resource\":\"*\"}]}"
 }
 
 launch() {   # launch <이름> <유형> <sg> <user-data 파일>
@@ -70,7 +71,7 @@ launch() {   # launch <이름> <유형> <sg> <user-data 파일>
       --security-group-ids "$3" --iam-instance-profile "Name=$NAME-ec2-role" \
       "${credit[@]}" \
       --block-device-mappings 'DeviceName=/dev/xvda,Ebs={VolumeSize=30,VolumeType=gp3,DeleteOnTermination=true}' \
-      --metadata-options HttpTokens=required --user-data "file://$(native "$4")" \
+      --monitoring Enabled=true --metadata-options HttpTokens=required,HttpPutResponseHopLimit=2 --user-data "file://$(native "$4")" \
       --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$1},{Key=Project,Value=$NAME}]" \
       --query 'Instances[0].InstanceId' --output text)
   fi
@@ -109,6 +110,7 @@ up() {
   db_sg=$(ensure_sg "$NAME-rds" "LIA load test RDS")
   allow "$sut_sg" 80 "$loadgen_sg"
   allow "$sut_sg" 8080 "$loadgen_sg"      # 부하 발생기의 Prometheus 가 core 지표를 직접 수집
+  allow "$sut_sg" 9100 "$loadgen_sg"      # node-exporter
   allow "$loadgen_sg" 18090 "$sut_sg"
   allow "$loadgen_sg" 18091 "$sut_sg"
   allow "$db_sg" 5432 "$sut_sg"
@@ -128,6 +130,10 @@ up() {
   sut=$(launch "$NAME-sut" "$SUT_TYPE" "$sut_sg" "$HERE/user-data-sut.sh")
   loadgen=$(launch "$NAME-loadgen" "$LOADGEN_TYPE" "$loadgen_sg" "$HERE/user-data-loadgen.sh")
 
+  # 이미 떠 있던 인스턴스에도 — 1분 상세 모니터링(CloudWatch), 컨테이너(Grafana)가 인스턴스 역할을 쓰도록 IMDS 홉 2
+  aws ec2 monitor-instances --instance-ids "$sut" "$loadgen" >/dev/null
+  aws ec2 modify-instance-metadata-options --instance-id "$loadgen" --http-tokens required --http-put-response-hop-limit 2 >/dev/null
+
   echo "번들·DB 덤프 업로드"
   upload_bundle
   if ! aws s3api head-object --bucket "$BUCKET" --key lia.dump >/dev/null 2>&1; then
@@ -142,7 +148,7 @@ up() {
   sut_ip=$(private_ip "$sut"); loadgen_ip=$(private_ip "$loadgen")
 
   echo "부하 발생기 준비"
-  setup_loadgen "$loadgen" "$sut_ip"
+  setup_loadgen "$loadgen" "$sut_ip" "$sut"
   echo "SUT 준비"
   ssm_run "$sut" "cloud-init status --wait >/dev/null; bash -c \"\$(aws s3 cp s3://$BUCKET/bundle.tar.gz - | tar -xzO ops/loadtest/aws/sut-setup.sh)\" _ $BUCKET $(db_host) $loadgen_ip $sut_ip $tag"
   status
@@ -154,13 +160,14 @@ upload_bundle() {   # 커밋된 HEAD 만 담긴다
   aws s3 cp "$(native "$ROOT/ops/loadtest/mock-llm/vectors.txt")" "s3://$BUCKET/vectors.txt" --only-show-errors
 }
 
-setup_loadgen() {   # setup_loadgen <instance> <SUT IP>
-  ssm_run "$1" "cloud-init status --wait >/dev/null; bash -c \"\$(aws s3 cp s3://$BUCKET/bundle.tar.gz - | tar -xzO ops/loadtest/aws/loadgen-setup.sh)\" _ $BUCKET $2"
+setup_loadgen() {   # setup_loadgen <instance> <SUT IP> <SUT instance>
+  ssm_run "$1" "cloud-init status --wait >/dev/null; bash -c \"\$(aws s3 cp s3://$BUCKET/bundle.tar.gz - | tar -xzO ops/loadtest/aws/loadgen-setup.sh)\" _ $BUCKET $2 $3"
 }
 
 loadgen-sync() {   # 부하 발생기만 HEAD 로 다시 맞춘다(대시보드·mock 변경). SUT·DB 는 그대로
   upload_bundle
-  setup_loadgen "$(instance_id "$NAME-loadgen")" "$(private_ip "$(instance_id "$NAME-sut")")"
+  local sut; sut=$(instance_id "$NAME-sut")
+  setup_loadgen "$(instance_id "$NAME-loadgen")" "$(private_ip "$sut")" "$sut"
 }
 
 grafana() {   # 부하 발생기 Grafana 를 localhost:13000 으로 연다. 끝낼 때 Ctrl+C

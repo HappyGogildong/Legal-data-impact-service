@@ -20,6 +20,15 @@ services:
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--web.enable-remote-write-receiver"]
     volumes: ["/opt/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["127.0.0.1:19090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]   # 호스트 네트워크의 node-exporter 수집
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command: ["--path.rootfs=/host"]
+    network_mode: host
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
     restart: unless-stopped
 
   grafana:
@@ -30,7 +39,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/lia-loadtest.json
     volumes:
-      - ../grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
-      - ../grafana:/etc/grafana/provisioning/dashboards:ro
+      - /opt/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - /opt/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro   # loadgen-setup.sh 가 SUT 인스턴스 id 를 채운 사본
     depends_on: [prometheus]
     restart: unless-stopped

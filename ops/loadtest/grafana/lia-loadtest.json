@@ -25,7 +25,7 @@
         },
         "query": {
           "query": "label_values(k6_vus, testid)",
-          "refId": "q"
+          "refId": "testid"
         },
         "refresh": 2,
         "includeAll": true,
@@ -34,6 +34,25 @@
         "current": {
           "text": "All",
           "value": "$__all"
+        }
+      },
+      {
+        "name": "path",
+        "label": "비교 경로",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(k6_http_req_duration_p95{kind=\"read\"}, name)",
+          "refId": "path"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": "/api/v1/laws",
+          "value": "/api/v1/laws"
         }
       }
     ]
@@ -63,12 +82,16 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "max(k6_vus{testid=~\"$testid\"})",
           "legendFormat": "VU"
         }
@@ -103,14 +126,18 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 1,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "sum(rate(k6_http_reqs_total{testid=~\"$testid\",target=\"core\"}[$__rate_interval]))",
           "legendFormat": "req/s"
         }
@@ -125,6 +152,7 @@
         },
         "overrides": []
       },
+      "description": "최대 안정 처리량(MST) = 기준을 지킨 마지막 단계의 이 값. 보고서 첫 표에 적힌다.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -145,14 +173,18 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 1,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "(sum(rate(k6_http_reqs_total{testid=~\"$testid\",target=\"core\",expected_response=\"false\"}[$__rate_interval])) or 0 * sum(rate(k6_http_reqs_total{testid=~\"$testid\",target=\"core\"}[$__rate_interval]))) / sum(rate(k6_http_reqs_total{testid=~\"$testid\",target=\"core\"}[$__rate_interval]))",
           "legendFormat": "오류율"
         }
@@ -163,11 +195,12 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 5,
+            "axisSoftMax": 0.05,
             "thresholdsStyle": {
-              "mode": "line+area"
-            },
-            "axisSoftMax": 0.05
+              "mode": "line"
+            }
           },
+          "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -180,8 +213,7 @@
                 "value": 0.01
               }
             ]
-          },
-          "min": 0
+          }
         },
         "overrides": []
       },
@@ -199,6 +231,53 @@
     {
       "id": 5,
       "type": "timeseries",
+      "title": "실패 — 상태별",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(k6_http_reqs_total{testid=~\"$testid\",target=\"core\",expected_response=\"false\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "description": "status 0 은 응답을 받지 못한 요청(시간 초과·연결 실패).",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
       "title": "읽기 API p95 — 경로별 (기준 500ms)",
       "datasource": {
         "type": "prometheus",
@@ -207,12 +286,16 @@
       "gridPos": {
         "x": 0,
         "y": 9,
-        "w": 12,
+        "w": 9,
         "h": 9
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "max by (name) (k6_http_req_duration_p95{testid=~\"$testid\",kind=\"read\"})",
           "legendFormat": "{{name}}"
         }
@@ -224,7 +307,7 @@
             "lineWidth": 2,
             "fillOpacity": 5,
             "thresholdsStyle": {
-              "mode": "line+area"
+              "mode": "line"
             }
           },
           "thresholds": {
@@ -243,6 +326,7 @@
         },
         "overrides": []
       },
+      "description": "k6 원격 쓰기는 태그 조합마다 p95 를 따로 낸다. 경로별 최댓값이라 전체 p95 보다 보수적이다. 판정은 보고서의 k6 요약값으로 한다.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -252,33 +336,40 @@
           "mode": "multi",
           "sort": "desc"
         }
-      },
-      "description": "k6 원격 쓰기는 태그 조합마다 p95 를 따로 낸다. 경로별 최댓값이라 전체 p95 보다 보수적이다. 판정은 보고서의 k6 요약값으로 한다."
+      }
     },
     {
-      "id": 6,
+      "id": 7,
       "type": "timeseries",
-      "title": "분석 서버 몫 p95 (응답 − mock LLM 지연, 기준 500ms)",
+      "title": "분석 서버 몫 p95·p99 (응답 − mock LLM 지연, 기준 500ms)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
+        "x": 9,
         "y": 9,
-        "w": 12,
+        "w": 9,
         "h": 9
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "max(k6_analysis_overhead_p95{testid=~\"$testid\"})",
-          "legendFormat": "overhead p95"
+          "legendFormat": "p95"
         },
         {
           "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "max(k6_analysis_overhead_p99{testid=~\"$testid\"})",
-          "legendFormat": "overhead p99"
+          "legendFormat": "p99"
         }
       ],
       "fieldConfig": {
@@ -288,7 +379,7 @@
             "lineWidth": 2,
             "fillOpacity": 5,
             "thresholdsStyle": {
-              "mode": "line+area"
+              "mode": "line"
             }
           },
           "thresholds": {
@@ -319,65 +410,42 @@
       }
     },
     {
-      "id": 7,
-      "type": "row",
-      "title": "core — 서버 쪽 자원",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
       "id": 8,
       "type": "timeseries",
-      "title": "core CPU (코어, t4g.medium 2)",
+      "title": "Checks 통과율",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 19,
-        "w": 8,
-        "h": 8
+        "x": 18,
+        "y": 9,
+        "w": 6,
+        "h": 9
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(process_cpu_time_ns_total{job=\"lia-core\"}[$__rate_interval]) / 1e9",
-          "legendFormat": "CPU 코어"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg(k6_checks_rate{testid=~\"$testid\"})",
+          "legendFormat": "checks"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "percentunit",
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 5,
-            "thresholdsStyle": {
-              "mode": "line+area"
-            }
+            "fillOpacity": 5
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 2
-              }
-            ]
-          }
+          "min": 0
         },
         "overrides": []
       },
+      "description": "상태 코드로 못 잡는 실패(로그인 착지 주소 등)까지 포함한다.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -392,22 +460,232 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "힙 사용량 (-Xmx512m)",
+      "title": "k6 vs 서버 p95 — $path",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 8,
-        "y": 19,
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(k6_http_req_duration_p95{testid=~\"$testid\",name=\"$path\"})",
+          "legendFormat": "k6(클라이언트)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"lia-core\",uri=\"$path\"}[$__rate_interval])))",
+          "legendFormat": "서버(Spring)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "description": "차이 = 네트워크 + caddy + Tomcat 큐 대기. 서버 값은 히스토그램 버킷 경계로 근사된다.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "부하 발생기 CPU·메모리 (k6 포화 확인)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "1 - avg(rate(node_cpu_seconds_total{job=\"loadgen-node\",mode=\"idle\"}[$__rate_interval]))",
+          "legendFormat": "CPU"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "1 - node_memory_MemAvailable_bytes{job=\"loadgen-node\"} / node_memory_MemTotal_bytes{job=\"loadgen-node\"}",
+          "legendFormat": "메모리"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "80% 를 넘긴 구간은 k6 가 병목일 수 있어 그 구간의 결과를 믿지 않는다.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "row",
+      "title": "core — 애플리케이션",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "CPU — core 프로세스(코어) · SUT VM(%)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
         "w": 8,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rate(process_cpu_time_ns_total{job=\"lia-core\"}[$__rate_interval]) / 1e9",
+          "legendFormat": "core 프로세스(코어, 상한 2)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "2 * (1 - avg(rate(node_cpu_seconds_total{job=\"sut-node\",mode=\"idle\"}[$__rate_interval])))",
+          "legendFormat": "SUT VM 전체(코어)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "메모리 — 힙 · Non-Heap",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 27,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "sum(jvm_memory_used_bytes{job=\"lia-core\",area=\"heap\"})",
-          "legendFormat": "heap"
+          "legendFormat": "heap(-Xmx512m)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(jvm_memory_used_bytes{job=\"lia-core\",area=\"nonheap\"})",
+          "legendFormat": "non-heap"
         }
       ],
       "fieldConfig": {
@@ -432,39 +710,51 @@
       }
     },
     {
-      "id": 10,
+      "id": 14,
       "type": "timeseries",
-      "title": "Hikari 연결",
+      "title": "GC 정지 — 최대 · 평균 · 초당 횟수",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 16,
-        "y": 19,
+        "y": 27,
         "w": 8,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hikaricp_connections_active{job=\"lia-core\"}",
-          "legendFormat": "active"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(jvm_gc_pause_seconds_max{job=\"lia-core\"})",
+          "legendFormat": "최대"
         },
         {
           "refId": "B",
-          "expr": "hikaricp_connections_pending{job=\"lia-core\"}",
-          "legendFormat": "pending(대기)"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(jvm_gc_pause_seconds_sum{job=\"lia-core\"}[$__rate_interval])) / sum(rate(jvm_gc_pause_seconds_count{job=\"lia-core\"}[$__rate_interval]))",
+          "legendFormat": "평균"
         },
         {
           "refId": "C",
-          "expr": "hikaricp_connections_max{job=\"lia-core\"}",
-          "legendFormat": "max"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(jvm_gc_pause_seconds_count{job=\"lia-core\"}[$__rate_interval]))",
+          "legendFormat": "횟수/s"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "s",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 5
@@ -472,6 +762,7 @@
         },
         "overrides": []
       },
+      "description": "히스토그램이 없어 p95 는 낼 수 없다. 최대값이 p99 악화 구간과 겹치는지 본다. 횟수/s 는 단위가 다르다.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -484,7 +775,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 15,
       "type": "timeseries",
       "title": "서버 p95 — uri 별",
       "datasource": {
@@ -493,13 +784,17 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 27,
-        "w": 12,
+        "y": 35,
+        "w": 10,
         "h": 9
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"lia-core\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "legendFormat": "{{uri}}"
         }
@@ -526,7 +821,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 16,
       "type": "timeseries",
       "title": "서버 요청/s — 상태별",
       "datasource": {
@@ -534,14 +829,18 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 27,
-        "w": 6,
+        "x": 10,
+        "y": 35,
+        "w": 7,
         "h": 9
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"lia-core\",uri!~\"/actuator.*\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
@@ -568,34 +867,769 @@
       }
     },
     {
-      "id": 13,
+      "id": 17,
       "type": "timeseries",
-      "title": "Tomcat 스레드",
+      "title": "Tomcat · JVM 스레드",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
-        "y": 27,
-        "w": 6,
+        "x": 17,
+        "y": 35,
+        "w": 7,
         "h": 9
       },
       "targets": [
         {
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "tomcat_threads_busy_threads{job=\"lia-core\"}",
-          "legendFormat": "busy"
+          "legendFormat": "Tomcat busy"
         },
         {
           "refId": "B",
-          "expr": "tomcat_threads_current_threads{job=\"lia-core\"}",
-          "legendFormat": "current"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "tomcat_threads_config_max_threads{job=\"lia-core\"}",
+          "legendFormat": "Tomcat max"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "jvm_threads_live_threads{job=\"lia-core\"}",
+          "legendFormat": "JVM live"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "DB — 연결 풀과 RDS",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Hikari 연결 — active · idle · pending · max",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "hikaricp_connections_active{job=\"lia-core\"}",
+          "legendFormat": "active"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "hikaricp_connections_idle{job=\"lia-core\"}",
+          "legendFormat": "idle"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "hikaricp_connections_pending{job=\"lia-core\"}",
+          "legendFormat": "pending(대기)"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "hikaricp_connections_max{job=\"lia-core\"}",
+          "legendFormat": "max"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Hikari 획득 시간 평균 · 타임아웃/s",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 45,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rate(hikaricp_connections_acquire_seconds_sum{job=\"lia-core\"}[$__rate_interval]) / rate(hikaricp_connections_acquire_seconds_count{job=\"lia-core\"}[$__rate_interval])",
+          "legendFormat": "획득 평균"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rate(hikaricp_connections_timeout_total{job=\"lia-core\"}[$__rate_interval])",
+          "legendFormat": "타임아웃/s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "RDS CPU (%)",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 45,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "CPUUtilization",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "CPUUtilization"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "RDS 연결 수",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "DatabaseConnections",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "DatabaseConnections"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "RDS 여유 메모리",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 53,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "FreeableMemory",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "FreeableMemory"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "RDS IOPS",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 53,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "ReadIOPS",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "ReadIOPS"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "WriteIOPS",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "WriteIOPS"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "iops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "RDS 디스크 지연",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 53,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "ReadLatency",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "ReadLatency"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/RDS",
+          "metricName": "WriteLatency",
+          "dimensions": {
+            "DBInstanceIdentifier": "lia-loadtest-db"
+          },
+          "label": "WriteLatency"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "description": "쿼리별 실행시간·잠금 대기는 RDS 콘솔의 Performance Insights(lia-loadtest-db) 에서 본다.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "SUT 인스턴스 — CloudWatch (1분)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "EC2 CPU (%)",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/EC2",
+          "metricName": "CPUUtilization",
+          "dimensions": {
+            "InstanceId": "SUT_INSTANCE_ID"
+          },
+          "label": "CPUUtilization"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "CPU 크레딧 — 잔량 · 초과 사용",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 62,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/EC2",
+          "metricName": "CPUCreditBalance",
+          "dimensions": {
+            "InstanceId": "SUT_INSTANCE_ID"
+          },
+          "label": "CPUCreditBalance"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Average",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/EC2",
+          "metricName": "CPUSurplusCreditBalance",
+          "dimensions": {
+            "InstanceId": "SUT_INSTANCE_ID"
+          },
+          "label": "CPUSurplusCreditBalance"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
+        },
+        "overrides": []
+      },
+      "description": "t4g.medium 기준 성능은 vCPU 당 20%. 초과 사용분은 unlimited 모드에서 과금된다.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "네트워크",
+      "datasource": {
+        "type": "cloudwatch",
+        "uid": "cloudwatch"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 62,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Sum",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/EC2",
+          "metricName": "NetworkIn",
+          "dimensions": {
+            "InstanceId": "SUT_INSTANCE_ID"
+          },
+          "label": "NetworkIn"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "cloudwatch"
+          },
+          "region": "ap-northeast-2",
+          "queryMode": "Metrics",
+          "metricQueryType": 0,
+          "metricEditorMode": 0,
+          "matchExact": true,
+          "statistic": "Sum",
+          "period": "60",
+          "id": "",
+          "expression": "",
+          "namespace": "AWS/EC2",
+          "metricName": "NetworkOut",
+          "dimensions": {
+            "InstanceId": "SUT_INSTANCE_ID"
+          },
+          "label": "NetworkOut"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 5

@@ -6,3 +6,9 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+  - name: CloudWatch
+    uid: cloudwatch
+    type: cloudwatch
+    jsonData:
+      authType: default      # 인스턴스 역할(lia-loadtest-ec2-role)
+      defaultRegion: ap-northeast-2

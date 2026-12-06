@@ -22,6 +22,6 @@ export LIA_IMAGE_TAG=$TAG LIA_DB_HOST=$RDS SPRING_DATASOURCE_PASSWORD=$PW GRAFAN
   LIA_ANALYSIS_ANONYMOUS_DAILY_LIMIT=100000000 LOADGEN_IP
 compose() { docker compose --env-file ops/deploy/prod.env -f ops/deploy/docker-compose.prod.yml -f ops/loadtest/aws/sut.override.yml "$@"; }
 compose pull -q
-compose up -d caddy core prometheus pushgateway tempo grafana
+compose up -d caddy core prometheus pushgateway tempo grafana node-exporter
 for _ in $(seq 60); do curl -fs localhost/actuator/health >/dev/null && break; sleep 5; done
 curl -fs localhost/actuator/health && echo && compose ps --format '{{.Service}} {{.Status}}'
