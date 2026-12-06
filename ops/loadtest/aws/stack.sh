@@ -58,6 +58,7 @@ ensure_role() {
   aws iam put-role-policy --role-name "$NAME-ec2-role" --policy-name "$NAME-access" --policy-document "{
     \"Version\":\"2012-10-17\",\"Statement\":[
       {\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::$BUCKET/*\"},
+      {\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::$BUCKET\"},
       {\"Effect\":\"Allow\",\"Action\":\"ssm:GetParameter\",\"Resource\":\"arn:aws:ssm:$AWS_DEFAULT_REGION:$ACCOUNT:parameter$PARAM_PATH/*\"},
       {\"Effect\":\"Allow\",\"Action\":[\"cloudwatch:GetMetricData\",\"cloudwatch:ListMetrics\",\"cloudwatch:DescribeAlarmsForMetric\",\"ec2:DescribeInstances\",\"ec2:DescribeRegions\",\"tag:GetResources\"],\"Resource\":\"*\"}]}"
 }
@@ -191,7 +192,7 @@ run() {   # run <시나리오> [k6 인자...] — 부하 발생기에서 run.mjs
   ssm_run "$loadgen" "mkdir -p /opt/reports && cd /opt/lia && CORE_URL=http://$sut_ip MOCK_URL=http://localhost:18090 \
 K6_PROMETHEUS_RW_SERVER_URL=http://localhost:19090/api/v1/write COMMIT=$commit CORE_CONTAINER_ID=aws:$NAME-sut DB_CONTAINER_ID=aws:$NAME-db \
 REPORT_DIR=/opt/reports node ops/loadtest/k6/run.mjs $* > /opt/reports/last.log 2>&1; s=\$?; tail -45 /opt/reports/last.log; \
-aws s3 sync /opt/reports s3://$BUCKET/reports/ --exclude last.log --only-show-errors; exit \$s"
+aws s3 sync /opt/reports s3://$BUCKET/reports/ --exclude last.log --only-show-errors || { echo '보고서 업로드 실패' >&2; s=1; }; exit \$s"
 }
 
 reports() {   # 부하 발생기가 올린 보고서를 레포로 — down 전에
