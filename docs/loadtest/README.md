@@ -53,7 +53,9 @@ related:
 
 - **무릎** = 기준을 처음 못 지킨 단계.
 - **한계점** = 오류율 5% 초과가 1분 넘게 이어지거나 서버가 응답하지 않을 때(OOM 포함). 단계별 `http_req_failed` 에 `abortOnFail` 임계를 걸고, `delayAbortEval` 을 그 단계 유지 시작 + 60초로 둔다. `delayAbortEval` 은 시험 시작 기준이라 단계마다 값이 다르다. 그 단계의 누적 오류율이 1분 치 표본 위에서 5% 를 넘으면 k6 가 스스로 멈추고 종료 코드 99 를 낸다. 서버가 멈추면 요청이 시간 초과(60초)로 실패해 같은 임계에 걸린다.
-- **먼저 막힌 자원:** 보고서의 Prometheus 표(core CPU·쓰로틀, db CPU, Hikari 대기, Tomcat 바쁜 스레드, 힙, 컨테이너 메모리)를 무릎·한계점 단계의 구간으로 읽는다.
+- **최대 안정 처리량(MST)** = 무릎 전까지 기준을 모두 지킨 마지막 단계의 core 요청/s. 결과의 첫 줄로 쓴다. VU 수가 아니라 처리량으로 남겨야 생각 시간 가정이 바뀌어도 비교할 수 있다. 닫힌 모델(`ramping-vus`)이라 VU 가 늘어도 응답이 느려지면 요청/s 가 더 오르지 않는다. 그 꺾임이 포화다.
+- **먼저 막힌 자원:** 보고서의 Prometheus 표(core CPU, GC 정지, Non-Heap, Hikari 대기·타임아웃, Tomcat 바쁜 스레드, 힙, SUT VM CPU)와 CloudWatch(RDS CPU·연결·메모리·IOPS, t4g 크레딧), Performance Insights(쿼리별 시간·잠금 대기)를 무릎·한계점 단계의 구간으로 읽는다.
+- **부하 발생기가 먼저 막히지 않았는지:** 부하 발생기 VM CPU 가 80% 를 넘긴 구간은 k6 가 병목일 수 있어 결과에서 뺀다. k6 `dropped_iterations` 는 도착률 실행기에서만 생겨 닫힌 모델인 여기서는 항상 0 이라 쓰지 않는다. 반복 소요시간(`iteration_duration`)도 생각 시간이 들어 있어 성능 지표로 쓰지 않는다.
 
 ## "서버 한 대"와 환경의 한계
 
@@ -115,7 +117,16 @@ ops/loadtest/aws/stack.sh reports       # 보고서를 docs/loadtest/reports 로
 ops/loadtest/aws/stack.sh down          # 전부 삭제(과금 끝) — reports 먼저
 ```
 
-- 접속은 SSM 이다. 부하 발생기 Prometheus 는 `aws ssm start-session --target <loadgen> --document-name AWS-StartPortForwardingSession --parameters portNumber=19090,localPortNumber=19090` 로 연다.
+- 접속은 SSM 이다. `stack.sh grafana` 가 부하 발생기 Grafana 를 `localhost:13000` 에 연다(대시보드 `LIA · 부하 테스트`, 보고서 번호로 거른다). 대시보드는 `ops/loadtest/grafana/dashboard.mjs` 로 만든다.
+
+  | 줄 | 패널 | 출처 |
+  |---|---|---|
+  | k6 | VU, core 요청/s(MST), 오류율, 상태별 실패, 경로별 읽기 p95, 분석 서버 몫 p95·p99, Checks 통과율, 같은 경로의 k6 vs 서버 p95, 부하 발생기 CPU·메모리 | k6 원격 쓰기, node-exporter |
+  | core | 프로세스 CPU · SUT VM CPU, 힙 · Non-Heap, GC 정지 최대·평균·횟수, uri 별 p95, 상태별 요청/s, Tomcat busy/max · JVM 스레드 | core actuator, node-exporter |
+  | DB | Hikari active·idle·pending·max, 획득 시간·타임아웃, RDS CPU·연결 수·여유 메모리·IOPS·디스크 지연 | core actuator, CloudWatch |
+  | SUT | EC2 CPU, CPU 크레딧 잔량·초과 사용, 네트워크 | CloudWatch(1분 상세 모니터링) |
+
+- 운영 구성과의 차이로 SUT 에 node-exporter 하나를 더 띄운다(VM 전체 CPU·메모리). 쿼리별 실행시간과 잠금 대기는 RDS Performance Insights 에서 본다.
 - 운영 자원과 이름·보안 그룹·IAM 역할을 나눈다. core 는 DB 마스터 계정으로 붙고, 경보 웹훅은 닿지 않는 주소다.
 - 첫 실행은 JVM 워밍업·DB 캐시 때문에 느리다. 2026-12-06 smoke 첫 회는 읽기 p95 227ms · 분석 overhead p95 1,771ms 로 불통과, 바로 다음 회는 58ms · 259ms 로 통과했다. 본 측정 전에 smoke 를 한 번 돌려 데운다.
 - AWS smoke 의 V1 은 k6 94 = Prometheus 94 였다.
