@@ -1,0 +1,11 @@
+# 부하 발생기의 Prometheus — k6 결과(remote write)와 SUT core 지표를 함께 담는다. SUT_IP 는 loadgen-setup.sh 가 채운다
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: lia-core
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['SUT_IP:8080']
+        labels: { service: lia-core }

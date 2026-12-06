@@ -1,0 +1,23 @@
+# 부하 발생기 인스턴스의 컨테이너 — k6 는 호스트에서 직접(run.mjs)
+name: lia-loadgen
+services:
+  mock-llm:
+    image: node:24-alpine
+    command: ["node", "/app/server.mjs"]
+    volumes: ["../mock-llm:/app:ro"]
+    ports: ["18090:8090"]
+    restart: unless-stopped
+
+  mock-oauth:
+    image: node:24-alpine
+    command: ["node", "/app/server.mjs"]
+    volumes: ["../mock-oauth:/app:ro"]
+    ports: ["18091:8091"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--web.enable-remote-write-receiver"]
+    volumes: ["/opt/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:19090:9090"]
+    restart: unless-stopped
