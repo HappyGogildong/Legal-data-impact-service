@@ -4,6 +4,8 @@
 #   ops/loadtest/aws/stack.sh up [이미지 태그]   # 만들기 + 데이터 적재 + 기동 (과금 시작)
 #   ops/loadtest/aws/stack.sh status
 #   ops/loadtest/aws/stack.sh run <시나리오>       # 부하 발생기에서 k6 실행
+#   ops/loadtest/aws/stack.sh grafana            # 부하 발생기 Grafana 를 localhost:13000 으로(SSM 포트 포워딩)
+#   ops/loadtest/aws/stack.sh loadgen-sync       # 부하 발생기만 HEAD 로 다시 맞춘다
 #   ops/loadtest/aws/stack.sh reports            # 보고서 내려받기
 #   ops/loadtest/aws/stack.sh down               # 전부 삭제 (과금 끝)
 set -euo pipefail
@@ -127,9 +129,7 @@ up() {
   loadgen=$(launch "$NAME-loadgen" "$LOADGEN_TYPE" "$loadgen_sg" "$HERE/user-data-loadgen.sh")
 
   echo "번들·DB 덤프 업로드"
-  git -C "$ROOT" -c core.autocrlf=false archive --format=tar.gz -o "$(native "$WORK/lia-bundle.tar.gz")" HEAD
-  aws s3 cp "$(native "$WORK/lia-bundle.tar.gz")" "s3://$BUCKET/bundle.tar.gz" --only-show-errors
-  aws s3 cp "$(native "$ROOT/ops/loadtest/mock-llm/vectors.txt")" "s3://$BUCKET/vectors.txt" --only-show-errors
+  upload_bundle
   if ! aws s3api head-object --bucket "$BUCKET" --key lia.dump >/dev/null 2>&1; then
     docker exec lia-loadtest-db-1 pg_dump -U lia -d lia -Fc > "$WORK/lia.dump"
     aws s3 cp "$(native "$WORK/lia.dump")" "s3://$BUCKET/lia.dump" --only-show-errors
@@ -142,10 +142,30 @@ up() {
   sut_ip=$(private_ip "$sut"); loadgen_ip=$(private_ip "$loadgen")
 
   echo "부하 발생기 준비"
-  ssm_run "$loadgen" "cloud-init status --wait >/dev/null; bash -c \"\$(aws s3 cp s3://$BUCKET/bundle.tar.gz - | tar -xzO ops/loadtest/aws/loadgen-setup.sh)\" _ $BUCKET $sut_ip"
+  setup_loadgen "$loadgen" "$sut_ip"
   echo "SUT 준비"
   ssm_run "$sut" "cloud-init status --wait >/dev/null; bash -c \"\$(aws s3 cp s3://$BUCKET/bundle.tar.gz - | tar -xzO ops/loadtest/aws/sut-setup.sh)\" _ $BUCKET $(db_host) $loadgen_ip $sut_ip $tag"
   status
+}
+
+upload_bundle() {   # 커밋된 HEAD 만 담긴다
+  git -C "$ROOT" -c core.autocrlf=false archive --format=tar.gz -o "$(native "$WORK/lia-bundle.tar.gz")" HEAD
+  aws s3 cp "$(native "$WORK/lia-bundle.tar.gz")" "s3://$BUCKET/bundle.tar.gz" --only-show-errors
+  aws s3 cp "$(native "$ROOT/ops/loadtest/mock-llm/vectors.txt")" "s3://$BUCKET/vectors.txt" --only-show-errors
+}
+
+setup_loadgen() {   # setup_loadgen <instance> <SUT IP>
+  ssm_run "$1" "cloud-init status --wait >/dev/null; bash -c \"\$(aws s3 cp s3://$BUCKET/bundle.tar.gz - | tar -xzO ops/loadtest/aws/loadgen-setup.sh)\" _ $BUCKET $2"
+}
+
+loadgen-sync() {   # 부하 발생기만 HEAD 로 다시 맞춘다(대시보드·mock 변경). SUT·DB 는 그대로
+  upload_bundle
+  setup_loadgen "$(instance_id "$NAME-loadgen")" "$(private_ip "$(instance_id "$NAME-sut")")"
+}
+
+grafana() {   # 부하 발생기 Grafana 를 localhost:13000 으로 연다. 끝낼 때 Ctrl+C
+  echo "http://localhost:13000 — 대시보드 'LIA · 부하 테스트'"
+  aws ssm start-session --target "$(instance_id "$NAME-loadgen")" --document-name AWS-StartPortForwardingSession     --parameters '{"portNumber":["3000"],"localPortNumber":["13000"]}'
 }
 
 status() {
@@ -203,4 +223,4 @@ down() {
   echo "삭제 끝"
 }
 
-"${1:?up|status|run|reports|down}" "${@:2}"
+"${1:?up|status|run|grafana|loadgen-sync|reports|down}" "${@:2}"

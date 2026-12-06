@@ -21,3 +21,16 @@ services:
     volumes: ["/opt/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["127.0.0.1:19090:9090"]
     restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    ports: ["127.0.0.1:3000:3000"]   # 보안 그룹으로 열지 않는다 — stack.sh grafana 의 SSM 포트 포워딩으로만
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/lia-loadtest.json
+    volumes:
+      - ../grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ../grafana:/etc/grafana/provisioning/dashboards:ro
+    depends_on: [prometheus]
+    restart: unless-stopped
