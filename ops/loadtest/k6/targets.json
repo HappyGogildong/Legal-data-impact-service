@@ -1,0 +1,29 @@
+{
+  "users": { "total": 1000, "dailyActive": 200, "concurrentShareOfTotal": 0.1 },
+  "personas": {
+    "browse":            { "weight": 30, "thinkSeconds": [3, 8] },
+    "anonymousAnalysis": { "weight": 40, "thinkSeconds": [10, 30] },
+    "loggedIn":          { "weight": 30, "thinkSeconds": [10, 30] }
+  },
+  "queryMix": { "named": 15, "discovery": 80, "refuse": 5 },
+  "mockLlm": {
+    "CLASSIFY":        { "outputTokens": [145, 145] },
+    "PERSONALIZED":    { "outputTokens": [2700, 2700] },
+    "ACTION_REVISION": { "outputTokens": [1200, 1200] },
+    "SUMMARY":         { "outputTokens": [2250, 2250] },
+    "DIFF":            { "outputTokens": [2250, 2250] }
+  },
+  "analysisClasses": {
+    "named":     ["CLASSIFY"],
+    "discovery": ["CLASSIFY", "EMBED"],
+    "layerB":    ["CLASSIFY", "PERSONALIZED"]
+  },
+  "criteria": { "readP95Ms": 500, "readP99Ms": 1000, "analysisOverheadP95Ms": 500, "errorRate": 0.01 },
+  "breakPoint": { "errorRate": 0.05, "sustainSeconds": 60 },
+  "scenarios": {
+    "smoke":    { "steps": [10], "rampSeconds": 10, "holdSeconds": 60 },
+    "target":   { "steps": [100], "rampSeconds": 30, "holdSeconds": 600 },
+    "capacity": { "steps": [100, 200, 400, 800, 1600], "rampSeconds": 30, "holdSeconds": 180 },
+    "stampede": { "vus": 20, "query": "「공공주택 특별법」 나는 뭐가 달라지나요?" }
+  }
+}
