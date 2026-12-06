@@ -292,11 +292,11 @@ Layer B 는 로그인 사용자만 탄다. 부하 스택은 core 의 `google` �
 2. 그 주소에 `login_hint=<subject>` 를 붙여 요청 → 302 로 core 콜백(`code=<subject>`)
 3. 콜백 요청 → `JSESSIONID` 발급, 302 `{frontend-url}/login/done` (따라가지 않는다)
 
-subject(`[A-Za-z0-9_-]{1,64}`)가 곧 code·access token 이라 mock 은 상태가 없다. 같은 subject 는 언제나 같은 계정(`accounts.provider_id`)이다. 쓰기 요청은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보낸다. 쿠키가 없으면 첫 쓰기가 403 을 받으면서 발급된다.
+subject(`user-<숫자>`)가 곧 code·access token 이라 mock 은 상태가 없다. 숫자뿐인 실제 구글 sub 는 거부해, 개발 DB 에서 복제된 실제 계정으로는 로그인할 수 없다. core·mock-oauth 포트는 `127.0.0.1` 에만 연다. kakao·naver 등록은 `.env` 에 키가 있어도 끈다. 같은 subject 는 언제나 같은 계정(`accounts.provider_id`)이다. 쓰기 요청은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보낸다. 쿠키가 없으면 첫 쓰기가 403 을 받으면서 발급된다.
 
 ```bash
 node --test "ops/loadtest/mock-oauth/*.test.mjs"
-node ops/loadtest/mock-oauth/verify.mjs http://localhost:18080 lia-loadtest-db-1   # 로그인·계정 분리·재로그인 멱등·CSRF·PERSONALIZED 기록
+node ops/loadtest/mock-oauth/verify.mjs http://localhost:18080 lia-loadtest-db-1   # 로그인·계정 분리·재로그인 멱등·CSRF·PERSONALIZED 기록 — k6 와 동시에 돌리지 않는다(PERSONALIZED 를 시각으로만 센다)
 ```
 
 ---
