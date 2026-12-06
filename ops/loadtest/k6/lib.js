@@ -155,7 +155,11 @@ function personaOf(vuId) {
   return personaOrder.at(-1);
 }
 
-let loggedIn = false;
+/** k6 는 반복마다 쿠키 통을 비운다 — 로그인 세션을 VU 에 들고 있다가 반복 시작마다 되돌린다. */
+let session = null;
+const saveSession = () => {
+  session = Object.fromEntries(Object.entries(http.cookieJar().cookiesForURL(CORE)).map(([name, values]) => [name, values[0]]));
+};
 
 const flows = {
   browse(data, think) {
@@ -173,12 +177,16 @@ const flows = {
     for (let i = 0; i < count; i++) { analyzePicked(data, false); think(); }
   },
   loggedIn(data, think) {
-    if (!loggedIn) {
-      loggedIn = login(`user-${((exec.vu.idInTest - 1) % targets.users.total) + 1}`);
-      if (!loggedIn) return think();
+    if (session) {
+      const jar = http.cookieJar();
+      for (const [name, value] of Object.entries(session)) jar.set(CORE, name, value);
+    } else {
+      if (!login(`user-${((exec.vu.idInTest - 1) % targets.users.total) + 1}`)) return think();
+      saveSession();
     }
     analyzePicked(data, true); think();
     const headers = csrfHeaders(data);
+    saveSession();
     ok(core('PUT', `/api/v1/bookmarks/${pickLaw(data).lawId}`, { name: '/api/v1/bookmarks/{lawId}', kind: 'read', headers }), 'bookmark'); think();
     const notifyBefore = [0, 1, 7, 30][Math.floor(Math.random() * 4)];
     ok(core('PUT', `/api/v1/subscriptions/${pickLaw(data).lawId}`,
