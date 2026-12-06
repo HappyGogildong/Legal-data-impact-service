@@ -213,7 +213,7 @@ p95·p99 는 `_bucket` 이 있어야 나온다. 그래서 `http.server.requests`
 
 ## 5. 부하 테스트 (k6) — before/after로 증명
 
-> **상태: 준비 중.** 모의 LLM 서버(§5.1)와 로컬 부하 스택(§5.2)만 있다. 시나리오·스크립트·결과는 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
+> **상태: 준비 중.** 모의 LLM 서버(§5.1)·로컬 부하 스택(§5.2)·로그인(§5.3)·부하 모델(§5.4)까지 있다. 시나리오·스크립트·결과는 아직 없다. 아래 `ingest.upsert.conflict`·`notify.*` 지표도 미구현(§2 계획)이다.
 
 각 동시성 결정은 **가설 → k6 재현 → 지표 확인 → 기법 적용 → 재측정** 루프를 거친다.
 
@@ -298,6 +298,27 @@ subject(`user-<숫자>`)가 곧 code·access token 이라 mock 은 상태가 없
 node --test "ops/loadtest/mock-oauth/*.test.mjs"
 node ops/loadtest/mock-oauth/verify.mjs http://localhost:18080 lia-loadtest-db-1   # 로그인·계정 분리·재로그인 멱등·CSRF·PERSONALIZED 기록 — k6 와 동시에 돌리지 않는다(PERSONALIZED 를 시각으로만 센다)
 ```
+
+### 5.4 부하 모델 — VU 가 누구로, 무엇을, 얼마나 자주
+
+운영 트래픽 기록이 아직 없어 비율·생각 시간은 **가정**이다. 결과는 "사용자 30:40:30 · 질의 15:80:5 가정에서"처럼 조건과 함께 적는다.
+
+| 사용자 유형 | 비율 | 행동 | 생각 시간 |
+|---|---|---|---|
+| 둘러보기(익명) | 30 | `/data-status` → `/laws/trending` → `/laws` → `/laws/{id}/{efYd}` → `POST …/views` | 3~8초 |
+| 익명 분석 | 40 | 법령 상세 → `POST /analyses` 1~2회 | 10~30초 |
+| 로그인 사용자 | 30 | 로그인(§5.3) → `POST /analyses`(Layer B) → 북마크·구독 PUT → 기록·알림 GET | 10~30초 |
+
+질의는 `ops/loadtest/k6/queries.json` 에서 고른다. 정답 라벨이 없는 부하 전용 풀이다(RAG 평가 세트 `offline-gold.json` 과 별개).
+
+| 종류 | 비율 | 풀 | 내용 |
+|---|---|---|---|
+| 법령 지정 `named` | 15 | 30 | 「법령명」 + 변경·요약·영향·준비 질문. 시행예정본과 시행중본이 함께 적재된 법령만(기준선이 없으면 Layer B 가 `BASELINE_NOT_LOADED`) |
+| 탐색 `discovery` | 80 | 70 | 평가 세트의 탐색 14 + 프로필 목적 8개에 7개씩 |
+| 거부·무관 `refuse` | 5 | 11 | 평가 세트의 REFUSE·NO_MATCH |
+
+- mock 은 「」 유무로만 분류하므로 `refuse` 도 mock 에선 탐색 경로를 탄다 — 거부 처리 비용은 재현하지 않고 입력 분포만 맞춘다.
+- 풀을 고치면 `node ops/loadtest/k6/check-queries.mjs` 로 확인한다: `named` 는 그 법령으로 RESOLVED, `discovery` 는 후보 1건 이상, `refuse` 는 200.
 
 ---
 
