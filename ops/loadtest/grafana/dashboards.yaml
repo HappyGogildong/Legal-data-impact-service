@@ -1,0 +1,9 @@
+# 부하 발생기 Grafana 의 대시보드 로더 — loadgen-setup.sh 가 lia-loadtest.json 과 함께 /opt/grafana/dashboards 로 복사한다
+apiVersion: 1
+providers:
+  - name: LIA loadtest
+    folder: LIA 부하 테스트
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

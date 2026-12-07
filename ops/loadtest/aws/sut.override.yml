@@ -1,0 +1,29 @@
+# 운영 compose(ops/deploy/docker-compose.prod.yml) 위에 얹는 부하 테스트 차이 — LLM·OAuth 는 부하 발생기의 mock, DB 는 부하 테스트 RDS
+services:
+  core:
+    ports: ["8080:8080"]      # 부하 발생기 Prometheus 수집용 — 보안 그룹이 부하 발생기에만 연다
+    environment:
+      SPRING_DATASOURCE_USERNAME: postgres
+      LIA_OAUTH_REGISTRATION_GOOGLE_CLIENT_ID: mock
+      LIA_OAUTH_REGISTRATION_GOOGLE_CLIENT_SECRET: mock
+      LIA_OAUTH_REGISTRATION_GOOGLE_SCOPE: email
+      LIA_OAUTH_PROVIDER_GOOGLE_AUTHORIZATION_URI: http://${LOADGEN_IP:?}:18091/oauth/authorize
+      LIA_OAUTH_PROVIDER_GOOGLE_TOKEN_URI: http://${LOADGEN_IP:?}:18091/oauth/token
+      LIA_OAUTH_PROVIDER_GOOGLE_USER_INFO_URI: http://${LOADGEN_IP:?}:18091/oauth/userinfo
+      LIA_OAUTH_REGISTRATION_KAKAO_CLIENT_ID: ""
+      LIA_OAUTH_REGISTRATION_NAVER_CLIENT_ID: ""
+      SPRING_AI_ANTHROPIC_BASE_URL: http://${LOADGEN_IP:?}:18090
+      SPRING_AI_OPENAI_BASE_URL: http://${LOADGEN_IP:?}:18090/v1
+      LIA_PERSONALIZATION_DAILY_LIMIT: "100000000"
+
+  node-exporter:             # 운영에 없는 컨테이너 — VM 전체 CPU·메모리를 부하 발생기 Prometheus 가 수집(보안 그룹이 부하 발생기에만 연다)
+    image: prom/node-exporter:v1.8.2
+    command: ["--path.rootfs=/host"]
+    network_mode: host
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
+    restart: unless-stopped
+
+  grafana:
+    environment:
+      LIA_DB_USER: postgres
