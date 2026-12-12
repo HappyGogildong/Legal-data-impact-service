@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.lia.core.domain.law.Law;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * 법령 목록·시행예정본 목록 — {@code law_versions} 읽기 전용(홈 곧 시행·S06·S05 시행일 선택, D65).
@@ -99,7 +100,7 @@ public class LawCatalogStore {
                     .encodeToString((effectiveDate + "|" + lawId).getBytes(StandardCharsets.UTF_8));
         }
 
-        /** 잘못된 커서는 {@link IllegalArgumentException}(→ 400). */
+        /** 잘못된 커서는 {@link InvalidInputException}(→ 400). */
         public static Cursor decode(String value) {
             try {
                 String raw = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
@@ -109,7 +110,7 @@ public class LawCatalogStore {
                 }
                 return new Cursor(LocalDate.parse(raw.substring(0, separator)), raw.substring(separator + 1));
             } catch (IllegalArgumentException | DateTimeException e) {
-                throw new IllegalArgumentException("잘못된 cursor 입니다.", e);
+                throw new InvalidInputException("잘못된 cursor 입니다.", e);
             }
         }
     }

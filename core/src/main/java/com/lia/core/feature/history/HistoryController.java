@@ -30,6 +30,7 @@ import com.lia.core.feature.history.HistoryApiDtos.HistorySnapshot;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.core.JacksonException;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * {@code /api/v1/history} — 질의·분석 이력(D73, [[service-api-spec]] §3.9). 세션에 보관한 분석 결과로 스냅샷 JSON 을 만들어
@@ -52,7 +53,7 @@ public class HistoryController {
     @Operation(operationId = "saveHistory")
     public ResponseEntity<HistorySavedResponse> save(@RequestBody HistorySaveRequest body, HttpServletRequest request) {
         if (body == null || body.analysisId() == null || body.analysisId().isBlank()) {
-            throw new IllegalArgumentException("analysisId는 필수입니다.");
+            throw new InvalidInputException("analysisId는 필수입니다.");
         }
         UUID userId = CurrentUser.require(request);
         HttpSessionRecentAnalyses.Entry entry = new HttpSessionRecentAnalyses(request.getSession(false))

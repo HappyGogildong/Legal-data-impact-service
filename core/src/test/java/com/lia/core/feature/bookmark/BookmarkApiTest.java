@@ -89,7 +89,7 @@ class BookmarkApiTest {
         mvc.perform(signedIn(put("/api/v1/bookmarks/000002")).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("bookmark_limit"))
-                .andExpect(jsonPath("$.message").value("북마크는 최대 2개까지 저장할 수 있어요."));
+                .andExpect(jsonPath("$.detail").value("북마크는 최대 2개까지 저장할 수 있어요."));
     }
 
     @Test

@@ -4,15 +4,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
-import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import com.lia.core.auth.AccountStore;
 import com.lia.core.auth.OAuth2LoginSuccessHandler;
@@ -22,20 +23,15 @@ import com.lia.core.auth.StaleSessionFilter;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)   // 배치(웹 없음)에선 HttpSecurity 가 없다
 public class SecurityConfig {
 
-  /** /api/** 미인증 401 — 본문을 ApiExceptionHandler 의 {error, message} 와 같은 모양으로(SPA 는 401 한 가지만 처리). */
-  private static final AuthenticationEntryPoint API_UNAUTHENTICATED = (request, response, exception) -> {
-    response.setStatus(HttpStatus.UNAUTHORIZED.value());
-    response.setContentType("application/json;charset=UTF-8");
-    response.getWriter().write("{\"error\":\"unauthenticated\",\"message\":\"로그인이 필요합니다.\"}");
-  };
-
   @Bean
   SecurityFilterChain filterChain(
       HttpSecurity http,
       OAuth2LoginSuccessHandler loginSuccessHandler,
       AccountStore accountStore,
       // oauth 프로파일 + client-id 가 있는 provider 가 있을 때만 이 빈이 존재(D78) → Optional 로 받아 조건부 처리
-      ObjectProvider<ClientRegistrationRepository> clientRegistrations) throws Exception {
+      ObjectProvider<ClientRegistrationRepository> clientRegistrations,
+      // 보안 필터의 401·403 도 ApiExceptionHandler 가 문제 상세로 쓰게 넘긴다(D92)
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {
 
     http
         // 1) 인가 규칙 — Auth.md 표대로. 위에서 아래로 첫 매칭이 이긴다.
@@ -54,9 +50,13 @@ public class SecurityConfig {
             .anyRequest().authenticated())
 
         // 2) API 미인증 → 401. 없으면 기본 403(oauth 프로파일은 302 /login)이라 SPA가 구분 못 한다.
-        .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
-            API_UNAUTHENTICATED,
-            PathPatternRequestMatcher.withDefaults().matcher("/api/**")))
+        .exceptionHandling(ex -> ex
+            .defaultAuthenticationEntryPointFor(
+                (request, response, exception) -> exceptionResolver.resolveException(request, response, null, exception),
+                PathPatternRequestMatcher.withDefaults().matcher("/api/**"))
+            .defaultAccessDeniedHandlerFor(
+                (request, response, exception) -> exceptionResolver.resolveException(request, response, null, exception),
+                PathPatternRequestMatcher.withDefaults().matcher("/api/**")))
 
         // 3) CSRF — 세션-쿠키 인증이라 켠다. spa(): XSRF-TOKEN 쿠키(JS 읽기 가능) + 원문 헤더 토큰 허용.
         //    기본 Xor 핸들러는 마스킹 토큰을 요구해 SPA 가 쿠키값을 그대로 보내면 403.

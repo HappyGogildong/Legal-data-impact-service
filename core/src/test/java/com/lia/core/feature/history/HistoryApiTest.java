@@ -230,7 +230,7 @@ class HistoryApiTest {
         mvc.perform(save("없는-id", session))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("analysis_expired"))
-                .andExpect(jsonPath("$.message").value("저장할 결과가 만료됐어요. 다시 분석한 뒤 저장해 주세요."));
+                .andExpect(jsonPath("$.detail").value("저장할 결과가 만료됐어요. 다시 분석한 뒤 저장해 주세요."));
     }
 
     @Test
@@ -242,7 +242,7 @@ class HistoryApiTest {
         mvc.perform(save(remember(session, HOUSING), session))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("history_limit"))
-                .andExpect(jsonPath("$.message").value("이력은 최대 2개까지 저장할 수 있어요."));
+                .andExpect(jsonPath("$.detail").value("이력은 최대 2개까지 저장할 수 있어요."));
     }
 
     @Test

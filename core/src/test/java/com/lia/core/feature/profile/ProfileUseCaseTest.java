@@ -13,6 +13,7 @@ import com.lia.core.domain.user.Occupation;
 import com.lia.core.domain.user.Purpose;
 import com.lia.core.domain.user.UserProfile;
 import com.lia.core.testsupport.InMemoryUserProfileStore;
+import com.lia.core.domain.InvalidInputException;
 
 /** ProfileUseCase — 동의가 먼저, 현재 버전 동의가 있을 때만 수정, 버전 기반 재동의. */
 class ProfileUseCaseTest {
@@ -25,9 +26,9 @@ class ProfileUseCaseTest {
     final UUID userId = UUID.randomUUID();
 
     @Test
-    @DisplayName("over14=false 동의 → IllegalArgumentException, 아무것도 기록되지 않음")
+    @DisplayName("over14=false 동의 → InvalidInputException, 아무것도 기록되지 않음")
     void 동의_14세미확인_거부() {
-        assertThrows(IllegalArgumentException.class, () -> useCase.agree(userId, false));
+        assertThrows(InvalidInputException.class, () -> useCase.agree(userId, false));
         assertTrue(store.find(userId).isEmpty());
     }
 

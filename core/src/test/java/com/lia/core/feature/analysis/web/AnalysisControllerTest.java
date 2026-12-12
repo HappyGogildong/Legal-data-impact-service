@@ -27,7 +27,6 @@ import com.lia.core.domain.analysis.SituationQuestion;
 import com.lia.core.domain.law.Law;
 import com.lia.core.feature.analysis.AnalysisOutcome;
 import com.lia.core.feature.analysis.AnalyzeUseCase;
-import com.lia.core.feature.analysis.usage.AnonymousLimitException;
 import com.lia.core.lawdata.LawSource;
 import com.lia.core.pipeline.analyze.AnalyzeResponse;
 import com.lia.core.pipeline.discover.DiscoveredLaw;
@@ -41,7 +40,7 @@ import com.lia.core.pipeline.plan.LawRef;
 import com.lia.core.pipeline.plan.QueryType;
 import com.lia.core.pipeline.plan.Target;
 import com.lia.core.pipeline.resolve.ResolutionResult;
-import com.lia.core.web.ApiExceptionHandler;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * AnalysisController 단위 — 위임·상태·검증(빈 query)만 본다. AnalyzeUseCase는 목, 매핑은 실 매퍼(빈 정본).
@@ -88,18 +87,8 @@ class AnalysisControllerTest {
     }
 
     @Test
-    void 익명_상한_초과는_429와_화면_메시지로_매핑한다() {
-        ResponseEntity<Map<String, Object>> resp =
-                new ApiExceptionHandler().anonymousLimit(new AnonymousLimitException("오늘은 마감"));
-
-        assertEquals(429, resp.getStatusCode().value());
-        assertEquals("anonymous_limit", resp.getBody().get("error"));
-        assertEquals("오늘은 마감", resp.getBody().get("message"));
-    }
-
-    @Test
-    void 빈_query는_IllegalArgumentException_400매핑() {
-        assertThrows(IllegalArgumentException.class,
+    void 빈_query는_InvalidInputException_400매핑() {
+        assertThrows(InvalidInputException.class,
                 () -> controller.analyze(new AnalyzeApiRequest("   ", null, null), new MockHttpServletRequest()));
     }
 

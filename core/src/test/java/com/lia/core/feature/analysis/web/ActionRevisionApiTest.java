@@ -29,6 +29,7 @@ import com.lia.core.feature.analysis.RevisionOutcome;
 import com.lia.core.pipeline.dispatch.Unmet;
 import com.lia.core.testsupport.ApiSliceTestConfig;
 import com.lia.core.testsupport.InMemoryAccountStore;
+import com.lia.core.domain.InvalidInputException;
 
 /** 대응 방안 재생성 API 웹 슬라이스 — 익명 401 · CSRF 없음 403 · 로그인+CSRF 200(unmet 은 200 본문) · 답 검증 400. */
 @SpringJUnitWebConfig(ApiSliceTestConfig.class)
@@ -111,9 +112,9 @@ class ActionRevisionApiTest {
     }
 
     @Test
-    @DisplayName("답 검증 실패(IllegalArgumentException) → 400")
+    @DisplayName("답 검증 실패(InvalidInputException) → 400")
     void 답_검증_실패는_400() throws Exception {
-        when(useCase.revise(any(), any(), any(), any(), any())).thenThrow(new IllegalArgumentException("답이 올바르지 않습니다."));
+        when(useCase.revise(any(), any(), any(), any(), any())).thenThrow(new InvalidInputException("답이 올바르지 않습니다."));
 
         mvc.perform(signedIn(body(post(PATH))).with(csrf()))
                 .andExpect(status().isBadRequest())

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import com.lia.core.domain.InvalidInputException;
 
 class ConfirmedFactTest {
 
@@ -22,27 +23,27 @@ class ConfirmedFactTest {
 
     @Test
     void 모르는_질문_id_는_거부() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidInputException.class,
                 () -> ConfirmedFact.confirm(questions, List.of(new SituationAnswer("q9", "예"))));
     }
 
     @Test
     void 형식에_맞지_않는_답은_거부() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidInputException.class,
                 () -> ConfirmedFact.confirm(questions, List.of(new SituationAnswer("q2", "1억"))));
     }
 
     @Test
     void 같은_질문에_두_번_답하면_거부() {
-        assertThrows(IllegalArgumentException.class, () -> ConfirmedFact.confirm(questions, List.of(
+        assertThrows(InvalidInputException.class, () -> ConfirmedFact.confirm(questions, List.of(
                 new SituationAnswer("q1", "예"), new SituationAnswer("q1", "아니오"))));
     }
 
     @Test
     void 빈_답이나_전부_모름은_거부() {
-        assertThrows(IllegalArgumentException.class, () -> ConfirmedFact.confirm(questions, List.of()));
-        assertThrows(IllegalArgumentException.class, () -> ConfirmedFact.confirm(questions, null));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidInputException.class, () -> ConfirmedFact.confirm(questions, List.of()));
+        assertThrows(InvalidInputException.class, () -> ConfirmedFact.confirm(questions, null));
+        assertThrows(InvalidInputException.class,
                 () -> ConfirmedFact.confirm(questions, List.of(new SituationAnswer("q1", "모름"))));
     }
 }

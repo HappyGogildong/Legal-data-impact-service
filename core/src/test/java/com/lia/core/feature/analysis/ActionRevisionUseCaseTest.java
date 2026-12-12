@@ -36,6 +36,7 @@ import com.lia.core.pipeline.dispatch.PersonalizationQuota;
 import com.lia.core.pipeline.dispatch.Unmet;
 import com.lia.core.pipeline.plan.LawRef;
 import com.lia.core.pipeline.plan.QueryType;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * ActionRevisionUseCase 단위(D71) — 게이트 순서(개인화 → 세션 질문·묶음 → 답 검증 → 정본 → 기준선 → 한도 → 엔진)를
@@ -188,7 +189,7 @@ class ActionRevisionUseCaseTest {
         saveQuestionQ1();
         List<SituationAnswer> forged = List.of(new SituationAnswer("q9", "예"));
 
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidInputException.class,
                 () -> recordingUseCase().revise(Optional.of(USER), REF, Q1_SET_ID, forged, questions));
 
         assertEquals(1, events.size());
@@ -235,7 +236,7 @@ class ActionRevisionUseCaseTest {
         String otherSetId = SituationQuestionSet.idOf(List.of(Q1.withId("q2")));   // 화면이 보여 준 묶음 X
         ActionRevisionUseCase useCase = useCase();
 
-        // 답 q9 는 검증하면 IllegalArgumentException 이지만, 묶음 불일치가 먼저라 만료로 끝난다
+        // 답 q9 는 검증하면 InvalidInputException 이지만, 묶음 불일치가 먼저라 만료로 끝난다
         RevisionOutcome out = useCase.revise(Optional.of(USER), REF, otherSetId,
                 List.of(new SituationAnswer("q9", "예")), questions);
 
@@ -258,11 +259,11 @@ class ActionRevisionUseCaseTest {
     }
 
     @Test
-    void 모르는_questionId_는_IllegalArgumentException_이고_한도를_쓰지_않는다() {
+    void 모르는_questionId_는_InvalidInputException_이고_한도를_쓰지_않는다() {
         saveQuestionQ1();
         ActionRevisionUseCase useCase = useCase();
 
-        assertThrows(IllegalArgumentException.class, () -> useCase.revise(
+        assertThrows(InvalidInputException.class, () -> useCase.revise(
                 Optional.of(USER), REF, Q1_SET_ID, List.of(new SituationAnswer("q9", "예")), questions));
 
         assertEquals(0, quota.consumed);

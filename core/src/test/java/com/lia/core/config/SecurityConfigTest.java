@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -35,6 +36,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import com.lia.core.auth.CurrentUser;
 import com.lia.core.auth.OAuth2LoginSuccessHandler;
 import com.lia.core.testsupport.InMemoryAccountStore;
+import com.lia.core.web.ApiExceptionHandler;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
@@ -53,7 +55,7 @@ class SecurityConfigTest {
     @Configuration
     @EnableWebMvc
     @EnableWebSecurity
-    @Import(SecurityConfig.class)
+    @Import({SecurityConfig.class, ApiExceptionHandler.class})
     static class TestConfig {
         @Bean
         InMemoryAccountStore accountStore() {
@@ -97,11 +99,14 @@ class SecurityConfigTest {
     // --- 인증 ------------------------------------------------------------
 
     @Test
-    @DisplayName("익명 → 보호 API 는 401 (403·302 아님), 본문은 {error: unauthenticated}")
+    @DisplayName("익명 → 보호 API 는 401 (403·302 아님), 본문은 문제 상세 {error: unauthenticated}")
     void 익명_보호API_401() throws Exception {
         mvc.perform(get("/api/v1/profile"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("unauthenticated"));
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("unauthenticated"))
+                .andExpect(jsonPath("$.detail").value("로그인이 필요합니다."));
     }
 
     @Test
@@ -208,7 +213,10 @@ class SecurityConfigTest {
     @Test
     @DisplayName("인증 사용자라도 CSRF 토큰 없는 상태변경은 403")
     void 상태변경_토큰없음_403() throws Exception {
-        mvc.perform(put("/api/v1/profile").with(user("u"))).andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/profile").with(user("u")))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.error").value("forbidden"));
     }
 
     @Test

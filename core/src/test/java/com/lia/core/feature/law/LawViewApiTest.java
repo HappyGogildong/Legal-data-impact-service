@@ -66,7 +66,7 @@ class LawViewApiTest {
         mvc.perform(get("/api/v1/laws/trending").param("limit", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("bad_request"))
-                .andExpect(jsonPath("$.message").value("limit 값이 올바르지 않습니다."));
+                .andExpect(jsonPath("$.detail").value("limit 값이 올바르지 않습니다."));
     }
 
     @Test

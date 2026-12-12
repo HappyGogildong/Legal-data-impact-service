@@ -13,10 +13,11 @@ import com.lia.core.domain.analysis.ImpactResult;
 import com.lia.core.domain.law.Law;
 import com.lia.core.lawdata.LawSource;
 import com.lia.core.lawdata.LawSummaries;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * {@code /api/v1/laws} — 곧 시행되는 법령 목록·시행예정본 목록·법령 상세([[service-api-spec]] §3.1~3.3, D65).
- * <b>HTTP 경계만</b>: 파라미터 검증(400 — {@link IllegalArgumentException})·없음(404 — {@link LawNotFoundException}).
+ * <b>HTTP 경계만</b>: 파라미터 검증(400 — {@link InvalidInputException})·없음(404 — {@link LawNotFoundException}).
  * 익명 공개({@code SecurityConfig}의 {@code /api/v1/laws/**}). 설계: docs/components/web/LawCatalogApi.md
  */
 @RestController
@@ -46,11 +47,11 @@ public class LawController {
         LocalDate fromDate = date(from, "from");
         LocalDate toDate = date(to, "to");
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
-            throw new IllegalArgumentException("from 은 to 보다 늦을 수 없습니다.");
+            throw new InvalidInputException("from 은 to 보다 늦을 수 없습니다.");
         }
         int size = limit == null ? DEFAULT_LIMIT : limit;
         if (size < 1 || size > MAX_LIMIT) {
-            throw new IllegalArgumentException("limit 은 1~" + MAX_LIMIT + " 입니다.");
+            throw new InvalidInputException("limit 은 1~" + MAX_LIMIT + " 입니다.");
         }
         LawCatalogStore.Cursor after = cursor == null ? null : LawCatalogStore.Cursor.decode(cursor);
         return catalog.listPending(fromDate, toDate, after, size);
@@ -76,7 +77,7 @@ public class LawController {
         try {
             return LocalDate.parse(value);
         } catch (DateTimeException e) {
-            throw new IllegalArgumentException(name + " 은 YYYY-MM-DD 형식이어야 합니다.");
+            throw new InvalidInputException(name + " 은 YYYY-MM-DD 형식이어야 합니다.");
         }
     }
 }
