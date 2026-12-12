@@ -12,7 +12,6 @@ import com.lia.core.auth.AccountNotFoundException;
 import com.lia.core.testsupport.InMemoryAccountStore;
 import com.lia.core.domain.InvalidInputException;
 
-/** AccountUseCase — 알림 이메일 동의는 이메일이 있어야 하고, 철회·계정 삭제는 멱등. */
 class AccountUseCaseTest {
 
     final InMemoryAccountStore store = new InMemoryAccountStore();

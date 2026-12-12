@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.lia.core.domain.InvalidInputException;
 
-/** UserProfile 불변식 + 라벨 변환(Labeled) 단위 테스트. */
 class UserProfileTest {
 
     private static UserProfile withAge(Integer age) {

@@ -12,7 +12,6 @@ import org.springframework.web.context.request.ServletWebRequest;
 
 import jakarta.servlet.RequestDispatcher;
 
-/** 컨트롤러 밖 오류가 Boot 오류 포워드로 가도 문제 상세 모양(D92). */
 class ProblemErrorAttributesTest {
 
     private static Map<String, Object> forward(int status, String path) {

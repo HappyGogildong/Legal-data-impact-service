@@ -100,7 +100,6 @@ public class LawCatalogStore {
                     .encodeToString((effectiveDate + "|" + lawId).getBytes(StandardCharsets.UTF_8));
         }
 
-        /** 잘못된 커서는 {@link InvalidInputException}(→ 400). */
         public static Cursor decode(String value) {
             try {
                 String raw = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);

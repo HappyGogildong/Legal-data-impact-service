@@ -31,7 +31,6 @@ import com.lia.core.testsupport.ApiSliceTestConfig;
 import com.lia.core.testsupport.InMemoryAccountStore;
 import com.lia.core.domain.InvalidInputException;
 
-/** 대응 방안 재생성 API 웹 슬라이스 — 익명 401 · CSRF 없음 403 · 로그인+CSRF 200(unmet 은 200 본문) · 답 검증 400. */
 @SpringJUnitWebConfig(ApiSliceTestConfig.class)
 class ActionRevisionApiTest {
 

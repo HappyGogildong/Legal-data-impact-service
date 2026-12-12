@@ -35,7 +35,6 @@ public interface Labeled {
         return null;
     }
 
-    /** enum → 라벨. null 은 null. */
     static String labelOf(Labeled value) {
         return value == null ? null : value.label();
     }

@@ -16,7 +16,6 @@ import com.lia.core.testsupport.InMemoryLawSubscriptionStore.KnownLaw;
 import com.lia.core.testsupport.InMemoryLawSubscriptionStore;
 import com.lia.core.domain.InvalidInputException;
 
-/** 구독 유스케이스 — 시점 검증·결과→예외·멱등. */
 class SubscriptionUseCaseTest {
 
     InMemoryAccountStore accounts;

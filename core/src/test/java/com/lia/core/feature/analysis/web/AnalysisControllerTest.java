@@ -138,8 +138,6 @@ class AnalysisControllerTest {
         verify(useCase).analyze("전세 관련 법", null, Optional.empty(), true);
     }
 
-    // ── 상황 질문 세션 보관(D71) ──
-
     private static final LawRef SITUATION_REF = new LawRef("001809", LocalDate.of(2026, 8, 4), null);
     private static final SituationQuestion QUESTION = new SituationQuestion("q1", "계약을 이미 했나요?",
             "LAW:001809@2026-08-04:art:18", SituationQuestion.AnswerType.YES_NO, List.of());
@@ -203,8 +201,6 @@ class AnalysisControllerTest {
 
         assertEquals(Optional.of(List.of(QUESTION)), store.find(SITUATION_REF));
     }
-
-    // ── 최근 분석 세션 보관(D73) ──
 
     private static MockHttpServletRequest signedInRequest() {
         MockHttpServletRequest request = new MockHttpServletRequest();

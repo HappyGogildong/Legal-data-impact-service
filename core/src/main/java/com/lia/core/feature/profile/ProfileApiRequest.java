@@ -15,7 +15,6 @@ import com.lia.core.domain.InvalidInputException;
 
 /**
  * {@code PUT /api/v1/profile} 바디 — 값은 라벨 문자열(component-specs §2). 전부 선택 입력, 전체 교체.
- * 모르는 라벨·범위 밖 age 는 InvalidInputException → 400.
  */
 public record ProfileApiRequest(
         List<String> purposes,

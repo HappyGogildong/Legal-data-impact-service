@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.lia.core.domain.InvalidInputException;
 
-/** 집계 구간 — 이름 파싱과 일 수. */
 class TrendingWindowTest {
 
     @Test

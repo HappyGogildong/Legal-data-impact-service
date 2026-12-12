@@ -16,7 +16,6 @@ public enum TrendingWindow {
         return days;
     }
 
-    /** API 값 → 구간. 그 밖은 {@link InvalidInputException}(→ 400). */
     public static TrendingWindow parse(String value) {
         for (TrendingWindow window : values()) {
             if (window.name().equals(value)) return window;

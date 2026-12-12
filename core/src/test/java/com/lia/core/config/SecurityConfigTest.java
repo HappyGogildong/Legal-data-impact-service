@@ -96,8 +96,6 @@ class SecurityConfigTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
-    // --- 인증 ------------------------------------------------------------
-
     @Test
     @DisplayName("익명 → 보호 API 는 401 (403·302 아님), 본문은 문제 상세 {error: unauthenticated}")
     void 익명_보호API_401() throws Exception {
@@ -120,8 +118,6 @@ class SecurityConfigTest {
     void 인증_보호API_200() throws Exception {
         mvc.perform(get("/api/v1/profile").with(user("u"))).andExpect(status().isOk());
     }
-
-    // --- 세션-계정 정합 (StaleSessionFilter) -----------------------------
 
     @Autowired InMemoryAccountStore accounts;
 
@@ -170,8 +166,6 @@ class SecurityConfigTest {
         assertFalse(session.isInvalid(), "API 밖에서는 세션을 건드리지 않는다");
     }
 
-    // --- 공개 ------------------------------------------------------------
-
     @Test
     @DisplayName("익명 → laws 조회·health 공개")
     void 익명_공개조회() throws Exception {
@@ -207,8 +201,6 @@ class SecurityConfigTest {
             return request;
         })).andExpect(status().isOk());
     }
-
-    // --- CSRF (SPA) ------------------------------------------------------
 
     @Test
     @DisplayName("인증 사용자라도 CSRF 토큰 없는 상태변경은 403")

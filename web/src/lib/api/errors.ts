@@ -22,13 +22,11 @@ function failure(error: unknown, response: Response): ApiError {
   return new ApiError(response.status, detail);
 }
 
-/** openapi-fetch 결과 → 데이터, 실패면 서버 문제 상세(RFC 9457)의 detail 로 ApiError. */
 export function unwrap<T>({ data, error, response }: FetchResult<T>): T {
   if (response.ok && data !== undefined) return data;
   throw failure(error, response);
 }
 
-/** 본문 없는 성공(204)을 기대하는 호출. */
 export function expectOk({ error, response }: FetchResult<unknown>): void {
   if (!response.ok) throw failure(error, response);
 }

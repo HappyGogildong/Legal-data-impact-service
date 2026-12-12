@@ -15,7 +15,6 @@ import com.lia.core.domain.user.UserProfile;
 import com.lia.core.testsupport.InMemoryUserProfileStore;
 import com.lia.core.domain.InvalidInputException;
 
-/** ProfileUseCase — 동의가 먼저, 현재 버전 동의가 있을 때만 수정, 버전 기반 재동의. */
 class ProfileUseCaseTest {
 
     static final String CURRENT = "v2";

@@ -48,7 +48,7 @@ public class AnalysisController {
                 req.wantsProfileSearch());
         rememberSituationQuestions(outcome, request);
         AnalysisApiResponse body = mapper.toBody(outcome);
-        return ResponseEntity.ok(rememberForHistory(req.query().strip(), outcome, body, request)); // 해소 결과·분석 모두 200
+        return ResponseEntity.ok(rememberForHistory(req.query().strip(), outcome, body, request));
     }
 
     /**

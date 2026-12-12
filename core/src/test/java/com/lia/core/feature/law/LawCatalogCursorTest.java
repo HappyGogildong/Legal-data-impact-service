@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.lia.core.domain.InvalidInputException;
 
-/** 목록 커서 — 불투명 문자열 왕복과 잘못된 입력(→ 400 이 되도록 InvalidInputException). */
 class LawCatalogCursorTest {
 
     private static String base64(String raw) {

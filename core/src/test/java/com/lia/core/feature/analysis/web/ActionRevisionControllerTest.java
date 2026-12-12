@@ -39,7 +39,6 @@ import com.lia.core.pipeline.dispatch.Unmet;
 import com.lia.core.pipeline.plan.LawRef;
 import com.lia.core.domain.InvalidInputException;
 
-/** ActionRevisionController 단위 — 위임(userId·도메인 lawRef·답·세션 어댑터)·응답 모양·검증. 유스케이스는 목. */
 class ActionRevisionControllerTest {
 
     static final LocalDate EF = LocalDate.of(2026, 8, 4);
@@ -154,8 +153,6 @@ class ActionRevisionControllerTest {
         verify(useCase).revise(eq(Optional.of(userId)), eq(new LawRef("001809", EF, null)), eq(SET_ID), eq(ANSWERS),
                 any(HttpSessionSituationQuestions.class));
     }
-
-    // ── 최근 분석에 재생성본 연결(D73) ──
 
     private static final LawRef REF = new LawRef("001809", EF, null);
     private static final SituationQuestion QUESTION = new SituationQuestion("q1", "계약을 이미 했나요?",

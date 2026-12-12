@@ -27,7 +27,6 @@ import org.springframework.web.server.ResponseStatusException;
 import com.lia.core.domain.InvalidInputException;
 import com.lia.core.feature.analysis.usage.AnonymousLimitException;
 
-/** 오류 본문 계약([[service-api-spec]] §4.1, D92) — 모든 경로가 문제 상세 + error 코드. */
 class ApiExceptionHandlerTest {
 
     @RestController

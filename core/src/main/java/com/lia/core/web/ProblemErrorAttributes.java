@@ -11,10 +11,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.WebRequest;
 
-/**
- * 컨트롤러 밖에서 난 오류(필터 예외 등)가 Boot 오류 포워드(/error)로 갈 때도 문제 상세 모양으로(D92).
- * 키는 {@link ApiExceptionHandler} 와 같다.
- */
+/** 컨트롤러 밖에서 난 오류(필터 예외 등)가 Boot 오류 포워드(/error)로 갈 때도 문제 상세 모양으로(D92). */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class ProblemErrorAttributes extends DefaultErrorAttributes {

@@ -54,7 +54,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, "unauthenticated", "로그인이 필요합니다.");
     }
 
-    /** 세션이 가리키는 계정이 이미 없음(다른 기기의 계정 삭제 등). */
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail accountNotFound(AccountNotFoundException e) {
         return problem(HttpStatus.UNAUTHORIZED, "unauthenticated", e.getMessage());
@@ -131,7 +130,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return super.createResponseEntity(body, headers, status, request);
     }
 
-    /** 표에 없는 상태의 코드 = HTTP 상태 이름 소문자. 401 만 "unauthenticated"(§4.1). */
     static String codeOf(HttpStatusCode status) {
         if (status.value() == HttpStatus.UNAUTHORIZED.value()) return "unauthenticated";
         HttpStatus known = HttpStatus.resolve(status.value());

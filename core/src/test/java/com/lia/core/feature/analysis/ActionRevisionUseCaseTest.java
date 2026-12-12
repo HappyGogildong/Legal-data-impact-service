@@ -94,7 +94,6 @@ class ActionRevisionUseCaseTest {
         @Override public Optional<Law> findBaseline(String lawId) { return Optional.ofNullable(baseline); }
     }
 
-    /** 세션 대신 Map 에 질문을 두는 가짜 보관소. */
     static final class FakeQuestions implements SituationQuestions {
         final Map<LawRef, List<SituationQuestion>> byRef = new HashMap<>();
         @Override public Optional<List<SituationQuestion>> find(LawRef ref) { return Optional.ofNullable(byRef.get(ref)); }
@@ -150,8 +149,6 @@ class ActionRevisionUseCaseTest {
     }
 
     private static final List<SituationAnswer> ANSWER_Q1_YES = List.of(new SituationAnswer("q1", "예"));
-
-    // --- 질의 이벤트(D83) ---
 
     final List<QueryEvent> events = new java.util.ArrayList<>();
 
