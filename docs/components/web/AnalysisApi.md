@@ -33,7 +33,7 @@ Controller·Mapper·DTO    AnalyzeUseCase             QueryPlanner · QueryDispa
 | `ActionRevisionController` | `POST /api/v1/analyses/action-revisions`(D71) — 로그인 세션 필수·**CSRF 보호 유지**(`/analyses` 처럼 예외로 두지 않는다). 요청의 답을 세션 질문(`SituationQuestions`)과 함께 [[ActionRevisionUseCase]] 에 넘기고 `RevisionOutcome` 을 응답으로 매핑. 답 검증 실패(`IllegalArgumentException`)는 400. |
 | `ActionRevisionApiRequest` / `ActionRevisionApiResponse` | 요청 `{lawRef, setId, answers[{questionId, answer}]}`(`setId` 필수 — 없거나 빈 값이면 컨트롤러가 400) · 응답 `{action?, stepNotes?, sources?, unmet?}`(값 없는 필드 생략). `action` 은 `ImpactResult` 그대로(대응 방안), `sources` 는 `CitedSourceResolver` 로. |
 | `HttpSessionSituationQuestions` | `SituationQuestions` 포트의 HTTP 세션 어댑터 — 세션 속성 하나에 법령 버전(`lawId@yyyy-MM-dd`) → 질문 목록, 최근 20개 LRU. 세션에는 **질문만**(답 없음). 첫 Layer B 응답에 질문이 있고 ACTION 이 채워졌을 때만 `AnalysisController` 가 `save`(근거 부족이면 저장하지 않고 기존 질문도 그대로 둔다). |
-| `ApiExceptionHandler` | `@RestControllerAdvice` — 검증 실패→400([[service-api-spec]] §4.1: **시스템 오류만 4xx**). |
+| `ApiExceptionHandler` | `@RestControllerAdvice` — 모든 오류를 RFC 9457 문제 상세로. 클라이언트 입력 오류(`InvalidInputException`)만 400, 처리하지 못한 예외는 500([[service-api-spec]] §4.1). |
 
 > **왜 웹 매퍼가 `LawSource`를 읽나**: 법령명·근거 원문은 화면 표시용 참조 데이터라 표현 매핑의 일부로 둔다. 디스패처도 같은 정본을 읽으므로 요청당 조회가 1~2회 늘어난다 — 응답 지연에 비해 작다(ponytail: 문제가 되면 디스패치 결과에 정본을 실어 재사용).
 

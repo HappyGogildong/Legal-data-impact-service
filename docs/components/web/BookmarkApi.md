@@ -37,7 +37,7 @@ related: ["components/web/ProfileApi.md", "components/web/LawCatalogApi.md", "co
 
 ```jsonc
 // PUT /api/v1/bookmarks/{lawId} → 409
-{ "error": "bookmark_limit", "message": "북마크는 최대 100개까지 저장할 수 있어요." }
+{ "error": "bookmark_limit", "detail": "북마크는 최대 100개까지 저장할 수 있어요." }
 ```
 - 인증 필수(익명 401), 쓰기(PUT·DELETE)는 CSRF 토큰 필요(실패 403, [[SecurityConfig]]).
 - ☆ 상태는 **목록 응답 하나로 판단**한다 — 단건 조회 API가 없다(D72 ⑤).
@@ -83,7 +83,7 @@ related: ["components/web/ProfileApi.md", "components/web/LawCatalogApi.md", "co
 | 저장된 버전이 하나도 없는 법령(`LAW_NOT_FOUND`) | **404** `not_found` |
 | 한도 초과(`LIMIT`) | **409** `bookmark_limit` — 403 이 아닌 이유: 403 은 CSRF 실패에도 쓰여 SPA 가 구분하지 못한다 |
 
-오류 본문 형식은 `{ "error": …, "message": … }`(`ApiExceptionHandler` 재사용).
+오류 본문은 RFC 9457 문제 상세(`error` 코드 + `detail`, [[service-api-spec]] §4.1 · `ApiExceptionHandler`).
 
 ## Side Effects
 - `law_bookmarks` 행 삽입·삭제. `accounts` 삭제 시 `ON DELETE CASCADE` 로 함께 지워진다(D41, D72 ③).

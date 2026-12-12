@@ -32,7 +32,7 @@ related: ["components/profile/UserProfile.md", "components/application/ProfileUs
   "employmentType": "임금근로", "householdType": "1인",
   "housingType": "전세", "regionSido": "서울특별시" }
 // 200 / GET 응답 → 위 속성 + "updatedAt"   (userId 없음)
-// 409 → { "error": "consent_required", "message": "..." }
+// 409 → { …, "error": "consent_required", "detail": "..." }
 ```
 - 인증 필수, 상태변경은 CSRF 토큰 필요(SPA 방식, [[SecurityConfig]]).
 - 동의만 하고 속성을 아직 안 넣은 경우 `GET`은 **200 + 빈 속성**(`purposes: []`, 나머지 null) — 행은 동의가 만든다.
