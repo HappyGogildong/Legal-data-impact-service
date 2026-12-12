@@ -37,8 +37,8 @@ import com.lia.core.lawdata.LawSource;
 import com.lia.core.pipeline.analyze.AnalyzeResponse;
 import com.lia.core.pipeline.dispatch.Unmet;
 import com.lia.core.pipeline.plan.LawRef;
+import com.lia.core.domain.InvalidInputException;
 
-/** ActionRevisionController 단위 — 위임(userId·도메인 lawRef·답·세션 어댑터)·응답 모양·검증. 유스케이스는 목. */
 class ActionRevisionControllerTest {
 
     static final LocalDate EF = LocalDate.of(2026, 8, 4);
@@ -121,20 +121,20 @@ class ActionRevisionControllerTest {
     }
 
     @Test
-    @DisplayName("lawRef 가 없으면 IllegalArgumentException(400 매핑)")
+    @DisplayName("lawRef 가 없으면 InvalidInputException(400 매핑)")
     void lawRef_없으면_예외() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidInputException.class,
                 () -> controller.revise(new ActionRevisionApiRequest(null, SET_ID, ANSWERS, null), new MockHttpServletRequest()));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidInputException.class,
                 () -> controller.revise(new ActionRevisionApiRequest(
                         new AnalyzeApiRequest.LawRefDto("001809", null, null), SET_ID, ANSWERS, null), new MockHttpServletRequest()));
     }
 
     @Test
-    @DisplayName("setId 가 없거나 비어 있으면 IllegalArgumentException(400 매핑) — 유스케이스를 부르지 않는다")
+    @DisplayName("setId 가 없거나 비어 있으면 InvalidInputException(400 매핑) — 유스케이스를 부르지 않는다")
     void setId_없으면_예외() {
         for (String missing : new String[] {null, "", "   "}) {
-            assertThrows(IllegalArgumentException.class, () -> controller.revise(new ActionRevisionApiRequest(
+            assertThrows(InvalidInputException.class, () -> controller.revise(new ActionRevisionApiRequest(
                     new AnalyzeApiRequest.LawRefDto("001809", EF, null), missing, ANSWERS, null), new MockHttpServletRequest()));
         }
         verifyNoInteractions(useCase);
@@ -153,8 +153,6 @@ class ActionRevisionControllerTest {
         verify(useCase).revise(eq(Optional.of(userId)), eq(new LawRef("001809", EF, null)), eq(SET_ID), eq(ANSWERS),
                 any(HttpSessionSituationQuestions.class));
     }
-
-    // ── 최근 분석에 재생성본 연결(D73) ──
 
     private static final LawRef REF = new LawRef("001809", EF, null);
     private static final SituationQuestion QUESTION = new SituationQuestion("q1", "계약을 이미 했나요?",

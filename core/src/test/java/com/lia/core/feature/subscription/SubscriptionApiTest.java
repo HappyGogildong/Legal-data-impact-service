@@ -26,7 +26,6 @@ import com.lia.core.auth.CurrentUser;
 import com.lia.core.testsupport.ApiSliceTestConfig;
 import com.lia.core.testsupport.InMemoryAccountStore;
 
-/** Subscription API 웹 슬라이스 — PUT 만들기·변경, 400·404·409, DELETE 멱등, 목록(다음 시행일 생략), 401·403. */
 @SpringJUnitWebConfig(ApiSliceTestConfig.class)
 class SubscriptionApiTest {
 
@@ -80,7 +79,7 @@ class SubscriptionApiTest {
         mvc.perform(putSubscription("000002", "{\"notifyBefore\":7}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("subscription_limit"))
-                .andExpect(jsonPath("$.message").value("구독은 최대 2개까지 할 수 있어요."));
+                .andExpect(jsonPath("$.detail").value("구독은 최대 2개까지 할 수 있어요."));
     }
 
     @Test

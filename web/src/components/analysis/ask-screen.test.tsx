@@ -103,7 +103,7 @@ describe("AskScreen", () => {
   it("서버 오류 → '다시 시도'로 다시 부른다", async () => {
     setAsk({ query: "주택법" });
     vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(json({ error: "internal", message: "오류" }, 500))
+      .mockResolvedValueOnce(json({ status: 500, error: "internal", detail: "오류" }, 500))
       .mockResolvedValueOnce(json(resolvedResponse));
     renderScreen();
 
@@ -119,7 +119,7 @@ describe("AskScreen", () => {
     setAsk({ query: "주택법" });
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(json({ error: "internal", message: "오류" }, 500))
+      .mockResolvedValueOnce(json({ status: 500, error: "internal", detail: "오류" }, 500))
       .mockReturnValueOnce(new Promise<Response>(() => {}));
     renderScreen();
 
@@ -148,7 +148,7 @@ describe("AskScreen", () => {
   it("400 → '질문 고치기'는 질문을 초안으로 두고 홈으로", async () => {
     setAsk({ query: "   " });
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      json({ error: "bad_request", message: "질문을 입력해 주세요" }, 400),
+      json({ status: 400, error: "bad_request", detail: "질문을 입력해 주세요" }, 400),
     );
     renderScreen();
 
@@ -182,7 +182,7 @@ describe("AskScreen", () => {
   it("익명 상한 초과(429) → 서버 메시지와 로그인 안내, 다시 시도는 없다(D81)", async () => {
     setAsk({ query: "주택법 바뀌면?" });
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      json({ error: "anonymous_limit", message: "오늘은 마감됐어요" }, 429),
+      json({ status: 429, error: "anonymous_limit", detail: "오늘은 마감됐어요" }, 429),
     );
     renderScreen();
 

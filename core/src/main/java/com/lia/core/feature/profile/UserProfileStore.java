@@ -102,14 +102,14 @@ public class UserProfileStore {
         String[] purposeLabels = (String[]) rs.getArray("purposes").getArray();
         var profile = new UserProfile(
                 Arrays.stream(purposeLabels)
-                        .map(label -> Labeled.parse(Purpose.class, label))
+                        .map(label -> Labeled.fromStored(Purpose.class, label))
                         .collect(Collectors.toSet()),
                 (Integer) rs.getObject("age"),
-                Labeled.parse(Occupation.class, rs.getString("occupation")),
-                Labeled.parse(EmploymentType.class, rs.getString("employment_type")),
-                Labeled.parse(HouseholdType.class, rs.getString("household_type")),
-                Labeled.parse(HousingType.class, rs.getString("housing_type")),
-                Labeled.parse(Sido.class, rs.getString("region_sido")));
+                Labeled.fromStored(Occupation.class, rs.getString("occupation")),
+                Labeled.fromStored(EmploymentType.class, rs.getString("employment_type")),
+                Labeled.fromStored(HouseholdType.class, rs.getString("household_type")),
+                Labeled.fromStored(HousingType.class, rs.getString("housing_type")),
+                Labeled.fromStored(Sido.class, rs.getString("region_sido")));
         return new StoredProfile(
                 profile,
                 rs.getString("policy_version"),

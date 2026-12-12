@@ -8,8 +8,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.lia.core.domain.InvalidInputException;
 
-/** UserProfile 불변식 + 라벨 변환(Labeled) 단위 테스트. */
 class UserProfileTest {
 
     private static UserProfile withAge(Integer age) {
@@ -22,8 +22,8 @@ class UserProfileTest {
         assertEquals(14, withAge(14).age());
         assertEquals(120, withAge(120).age());
         assertNull(withAge(null).age());
-        assertThrows(IllegalArgumentException.class, () -> withAge(13));
-        assertThrows(IllegalArgumentException.class, () -> withAge(121));
+        assertThrows(InvalidInputException.class, () -> withAge(13));
+        assertThrows(InvalidInputException.class, () -> withAge(121));
     }
 
     @Test
@@ -58,11 +58,19 @@ class UserProfileTest {
     }
 
     @Test
-    @DisplayName("모르는 라벨·시도 약칭은 거부(400 이 되도록 IllegalArgumentException)")
+    @DisplayName("모르는 라벨·시도 약칭은 거부(400 이 되도록 InvalidInputException)")
     void 라벨_거부() {
-        assertThrows(IllegalArgumentException.class, () -> Labeled.parse(Occupation.class, "개발자"));
-        assertThrows(IllegalArgumentException.class, () -> Labeled.parse(Sido.class, "서울"));
-        assertThrows(IllegalArgumentException.class, () -> Labeled.parse(Sido.class, "강남구"));
+        assertThrows(InvalidInputException.class, () -> Labeled.parse(Occupation.class, "개발자"));
+        assertThrows(InvalidInputException.class, () -> Labeled.parse(Sido.class, "서울"));
+        assertThrows(InvalidInputException.class, () -> Labeled.parse(Sido.class, "강남구"));
+    }
+
+    @Test
+    @DisplayName("저장된 라벨을 해석하지 못하면 서버 데이터 문제(500 이 되도록 IllegalStateException)")
+    void 저장된_라벨_해석실패() {
+        assertThrows(IllegalStateException.class, () -> Labeled.fromStored(Occupation.class, "개발자"));
+        assertEquals(HouseholdType.일인, Labeled.fromStored(HouseholdType.class, "1인"));
+        assertNull(Labeled.fromStored(Sido.class, null));
     }
 
     @Test

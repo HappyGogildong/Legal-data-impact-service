@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * 자주 찾는 법령 — {@code GET /api/v1/laws/trending}·조회 신호 {@code POST /api/v1/laws/{lawId}/{effectiveDate}/views}
@@ -37,7 +38,7 @@ public class LawViewController {
         TrendingWindow parsed = window == null ? TrendingWindow.week : TrendingWindow.parse(window);
         int size = limit == null ? DEFAULT_LIMIT : limit;
         if (size < 1 || size > MAX_LIMIT) {
-            throw new IllegalArgumentException("limit 은 1~" + MAX_LIMIT + " 입니다.");
+            throw new InvalidInputException("limit 은 1~" + MAX_LIMIT + " 입니다.");
         }
         return views.trending(parsed, size);
     }
@@ -50,7 +51,7 @@ public class LawViewController {
         try {
             date = LocalDate.parse(effectiveDate);
         } catch (DateTimeException e) {
-            throw new IllegalArgumentException("effectiveDate 는 YYYY-MM-DD 형식이어야 합니다.", e);
+            throw new InvalidInputException("effectiveDate 는 YYYY-MM-DD 형식이어야 합니다.", e);
         }
         if (!views.record(lawId, date)) {
             throw new LawNotFoundException(lawId + "@" + effectiveDate);

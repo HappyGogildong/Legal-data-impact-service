@@ -12,23 +12,21 @@ export class ApiError extends Error {
 type FetchResult<T> = { data?: T; error?: unknown; response: Response };
 
 function failure(error: unknown, response: Response): ApiError {
-  const message =
+  const detail =
     typeof error === "object" &&
     error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-      ? error.message
+    "detail" in error &&
+    typeof error.detail === "string"
+      ? error.detail
       : `요청 실패 (${response.status})`;
-  return new ApiError(response.status, message);
+  return new ApiError(response.status, detail);
 }
 
-/** openapi-fetch 결과 → 데이터, 실패면 서버 {error, message} 의 message 로 ApiError. */
 export function unwrap<T>({ data, error, response }: FetchResult<T>): T {
   if (response.ok && data !== undefined) return data;
   throw failure(error, response);
 }
 
-/** 본문 없는 성공(204)을 기대하는 호출. */
 export function expectOk({ error, response }: FetchResult<unknown>): void {
   if (!response.ok) throw failure(error, response);
 }
