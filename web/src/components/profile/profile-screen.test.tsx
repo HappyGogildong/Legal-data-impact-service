@@ -161,7 +161,7 @@ describe("ProfileScreen", () => {
         }),
       "PUT /api/v1/profile": () =>
         ++attempts === 1
-          ? json({ error: "consent_required", message: "동의 필요" }, 409)
+          ? json({ status: 409, error: "consent_required", detail: "동의 필요" }, 409)
           : json(SAVED),
     });
     renderProfile();
@@ -205,7 +205,7 @@ describe("ProfileScreen", () => {
         }),
       "PUT /api/v1/profile": () =>
         ++attempts === 1
-          ? json({ error: "consent_required", message: "동의 필요" }, 409)
+          ? json({ status: 409, error: "consent_required", detail: "동의 필요" }, 409)
           : empty(500),
     });
     renderProfile();

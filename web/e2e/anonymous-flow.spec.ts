@@ -69,7 +69,7 @@ test("익명 상한 초과(D81) → 서버 메시지 → 로그인", async ({ pa
   await page.route("**/api/v1/analyses", (route) =>
     route.fulfill({
       status: 429,
-      json: { error: "anonymous_limit", message: "오늘은 마감됐어요" },
+      json: { status: 429, error: "anonymous_limit", detail: "오늘은 마감됐어요" },
     }),
   );
   await page.goto("/");

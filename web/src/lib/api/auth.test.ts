@@ -19,7 +19,7 @@ describe("auth API", () => {
   it("프로필 저장 409 는 status 409 ApiError(재동의 신호)", async () => {
     mockApi({
       "PUT /api/v1/profile": () =>
-        json({ error: "consent_required", message: "동의 필요" }, 409),
+        json({ status: 409, error: "consent_required", detail: "동의 필요" }, 409),
     });
     await expect(saveProfile({ housingType: "전세" })).rejects.toEqual(
       new ApiError(409, "동의 필요"),

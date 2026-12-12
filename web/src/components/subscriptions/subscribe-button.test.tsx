@@ -125,7 +125,7 @@ describe("SubscribeButton", () => {
           ? json(
               {
                 error: "subscription_limit",
-                message: "구독은 최대 100개까지 할 수 있어요.",
+                detail: "구독은 최대 100개까지 할 수 있어요.",
               },
               409,
             )

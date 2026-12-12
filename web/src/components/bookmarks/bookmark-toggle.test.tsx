@@ -101,7 +101,7 @@ describe("BookmarkToggle", () => {
         json(
           {
             error: "bookmark_limit",
-            message: "북마크는 최대 100개까지 저장할 수 있어요.",
+            detail: "북마크는 최대 100개까지 저장할 수 있어요.",
           },
           409,
         ),
