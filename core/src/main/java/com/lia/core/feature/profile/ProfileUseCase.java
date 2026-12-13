@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.lia.core.auth.AccountNotFoundException;
 import com.lia.core.domain.user.UserProfile;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * 프로필·프로필 동의 유스케이스(application 계층, D61) — {@code user_profiles} 한 행을 둘러싼 규칙.
@@ -33,7 +34,7 @@ public class ProfileUseCase {
      */
     public ProfileConsent agree(UUID userId, boolean over14) {
         if (!over14) {
-            throw new IllegalArgumentException("만 14세 이상만 이용할 수 있습니다(over14=true 필요).");
+            throw new InvalidInputException("만 14세 이상만 이용할 수 있습니다(over14=true 필요).");
         }
         if (!store.recordConsent(userId, currentPolicyVersion)) {
             throw new AccountNotFoundException();

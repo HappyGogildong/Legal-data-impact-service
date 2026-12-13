@@ -49,8 +49,8 @@ related: ["components/web/BookmarkApi.md", "components/web/AnalysisApi.md", "com
 
 ```jsonc
 // POST /api/v1/history → 409
-{ "error": "analysis_expired", "message": "저장할 결과가 만료됐어요. 다시 분석한 뒤 저장해 주세요." }
-{ "error": "history_limit", "message": "이력은 최대 100개까지 저장할 수 있어요." }
+{ "error": "analysis_expired", "detail": "저장할 결과가 만료됐어요. 다시 분석한 뒤 저장해 주세요." }
+{ "error": "history_limit", "detail": "이력은 최대 100개까지 저장할 수 있어요." }
 ```
 - 인증 필수(익명 401), 쓰기(POST·DELETE)는 CSRF 토큰 필요(실패 403, [[SecurityConfig]]).
 - 한도는 `lia.history.max-per-user`(기본 100, 환경 변수 `LIA_HISTORY_MAX_PER_USER`). 오류 메시지의 숫자는 설정값.
@@ -111,7 +111,7 @@ related: ["components/web/BookmarkApi.md", "components/web/AnalysisApi.md", "com
 | 세션에 그 분석 없음 · 그 법령 버전 행 없음 | **409** `analysis_expired` |
 | 한도 초과 | **409** `history_limit` — 403 이 아닌 이유: 403 은 CSRF 실패에도 쓰여 SPA 가 구분하지 못한다 |
 
-오류 본문 형식은 `{ "error": …, "message": … }`(`ApiExceptionHandler` 재사용).
+오류 본문은 RFC 9457 문제 상세(`error` 코드 + `detail`, [[service-api-spec]] §4.1 · `ApiExceptionHandler`).
 
 ## Side Effects
 - `analysis_history` 행 삽입·삭제. `accounts` 삭제 시 `ON DELETE CASCADE` 로 함께 지워진다(D41, D73 ②).

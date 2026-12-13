@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * 자기신고 프로필 속성(D41·D61) — 슬라이스 ③에서 프롬프트 {@code <profile>} 에 그대로 들어갈 값.
@@ -29,7 +30,7 @@ public record UserProfile(
                 ? Set.of()
                 : Collections.unmodifiableSet(EnumSet.copyOf(purposes));
         if (age != null && (age < MIN_AGE || age > MAX_AGE)) {
-            throw new IllegalArgumentException(
+            throw new InvalidInputException(
                     "age는 " + MIN_AGE + "~" + MAX_AGE + " 사이 정수여야 합니다: " + age);
         }
     }

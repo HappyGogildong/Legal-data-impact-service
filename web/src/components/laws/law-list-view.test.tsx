@@ -94,7 +94,7 @@ describe("LawListView", () => {
 
   it("더 불러오기 실패 — 안내와 다시 시도", async () => {
     mockApi({
-      "GET /api/v1/laws": () => json({ error: "x", message: "실패" }, 500),
+      "GET /api/v1/laws": () => json({ status: 500, error: "x", detail: "실패" }, 500),
     });
     renderView({
       items: [item("001809", "주택법", "2026-11-03")],

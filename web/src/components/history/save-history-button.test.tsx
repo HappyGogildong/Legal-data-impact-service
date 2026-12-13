@@ -80,7 +80,7 @@ describe("SaveHistoryButton", () => {
         json(
           {
             error: "analysis_expired",
-            message: "저장할 결과가 만료됐어요. 다시 분석한 뒤 저장해 주세요.",
+            detail: "저장할 결과가 만료됐어요. 다시 분석한 뒤 저장해 주세요.",
           },
           409,
         ),

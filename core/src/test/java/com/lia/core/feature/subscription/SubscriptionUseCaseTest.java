@@ -14,8 +14,8 @@ import com.lia.core.lawdata.UnknownLawException;
 import com.lia.core.testsupport.InMemoryAccountStore;
 import com.lia.core.testsupport.InMemoryLawSubscriptionStore.KnownLaw;
 import com.lia.core.testsupport.InMemoryLawSubscriptionStore;
+import com.lia.core.domain.InvalidInputException;
 
-/** 구독 유스케이스 — 시점 검증·결과→예외·멱등. */
 class SubscriptionUseCaseTest {
 
     InMemoryAccountStore accounts;
@@ -33,8 +33,8 @@ class SubscriptionUseCaseTest {
 
     @Test
     void 허용_시점만_받는다() {
-        assertThrows(IllegalArgumentException.class, () -> subscriptions.subscribe(userId, "A", 3));
-        assertThrows(IllegalArgumentException.class, () -> subscriptions.subscribe(userId, "A", null));
+        assertThrows(InvalidInputException.class, () -> subscriptions.subscribe(userId, "A", 3));
+        assertThrows(InvalidInputException.class, () -> subscriptions.subscribe(userId, "A", null));
         subscriptions.subscribe(userId, "A", 30);
         assertEquals(30, subscriptions.list(userId).getFirst().notifyBefore());
     }

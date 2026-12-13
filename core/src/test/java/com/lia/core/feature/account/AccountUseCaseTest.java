@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 import com.lia.core.auth.Account;
 import com.lia.core.auth.AccountNotFoundException;
 import com.lia.core.testsupport.InMemoryAccountStore;
+import com.lia.core.domain.InvalidInputException;
 
-/** AccountUseCase — 알림 이메일 동의는 이메일이 있어야 하고, 철회·계정 삭제는 멱등. */
 class AccountUseCaseTest {
 
     final InMemoryAccountStore store = new InMemoryAccountStore();
@@ -28,10 +28,10 @@ class AccountUseCaseTest {
     }
 
     @Test
-    @DisplayName("IdP 이메일 없음(null·공백) → IllegalArgumentException, 저장 안 됨")
+    @DisplayName("IdP 이메일 없음(null·공백) → InvalidInputException, 저장 안 됨")
     void 알림동의_이메일없음() {
-        assertThrows(IllegalArgumentException.class, () -> useCase.agreeNotificationEmail(userId, null));
-        assertThrows(IllegalArgumentException.class, () -> useCase.agreeNotificationEmail(userId, " "));
+        assertThrows(InvalidInputException.class, () -> useCase.agreeNotificationEmail(userId, null));
+        assertThrows(InvalidInputException.class, () -> useCase.agreeNotificationEmail(userId, " "));
         assertNull(useCase.find(userId).orElseThrow().email());
     }
 

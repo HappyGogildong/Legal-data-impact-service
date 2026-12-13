@@ -19,7 +19,6 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.lia.core.testsupport.ApiSliceTestConfig;
 
-/** Trending API 웹 슬라이스 — 익명 순위·조회 신호(CSRF 토큰 없이)·400·404. */
 @SpringJUnitWebConfig(ApiSliceTestConfig.class)
 class LawViewApiTest {
 
@@ -66,7 +65,7 @@ class LawViewApiTest {
         mvc.perform(get("/api/v1/laws/trending").param("limit", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("bad_request"))
-                .andExpect(jsonPath("$.message").value("limit 값이 올바르지 않습니다."));
+                .andExpect(jsonPath("$.detail").value("limit 값이 올바르지 않습니다."));
     }
 
     @Test

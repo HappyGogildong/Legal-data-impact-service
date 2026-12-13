@@ -8,8 +8,8 @@ import java.util.Base64;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.lia.core.domain.InvalidInputException;
 
-/** 목록 커서 — 불투명 문자열 왕복과 잘못된 입력(→ 400 이 되도록 IllegalArgumentException). */
 class LawCatalogCursorTest {
 
     private static String base64(String raw) {
@@ -25,10 +25,10 @@ class LawCatalogCursorTest {
     }
 
     @Test
-    @DisplayName("base64 아님·구분자 없음·빈 lawId·날짜 아님 → IllegalArgumentException")
+    @DisplayName("base64 아님·구분자 없음·빈 lawId·날짜 아님 → InvalidInputException")
     void 잘못된_커서() {
         for (String bad : new String[] {"!!!", base64("2026-11-01"), base64("2026-11-01|"), base64("어제|001809")}) {
-            assertThrows(IllegalArgumentException.class, () -> LawCatalogStore.Cursor.decode(bad), bad);
+            assertThrows(InvalidInputException.class, () -> LawCatalogStore.Cursor.decode(bad), bad);
         }
     }
 }

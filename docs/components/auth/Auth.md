@@ -71,7 +71,7 @@ related: ["components/auth/SecurityConfig.md", "components/auth/OAuth2LoginSucce
 - **삭제된 계정을 가리키는 세션은 무효다** — 계정 삭제는 현재 세션만 파기하므로, 다른 기기의 낡은 세션은 `StaleSessionFilter`가 `/api/**` 요청 시 파기하고 익명으로 처리한다([[SecurityConfig]] §세션-계정 정합).
 
 ## Error Handling
-- `/api/**` 미인증 → **401 `{"error": "unauthenticated"}`**(시스템 오류만 4xx, [[service-api-spec]] §4.1과 정합 — 인증은 401/403). 삭제된 계정을 가리키는 세션도 같은 401. CSRF 실패 → 403.
+- `/api/**` 미인증 → **401 `error: "unauthenticated"`**(RFC 9457 문제 상세)(시스템 오류만 4xx, [[service-api-spec]] §4.1과 정합 — 인증은 401/403). 삭제된 계정을 가리키는 세션도 같은 401. CSRF 실패 → 403.
 - OAuth 콜백 실패 → 로그인 실패 처리. IdP 응답에 subject가 없으면 세션 파기 후 프론트 `/login?error=identity`(fail-closed, [[OAuth2LoginSuccessHandler]]).
 - 로그인 성공 → 프론트 **`{FRONTEND_URL}/login/done`**(착지 화면이 동의 상태를 보고 동의(S08) 또는 원래 화면으로 보낸다). 소셜 로그인 실패·취소 → **`{FRONTEND_URL}/login?error=oauth`**(기본 실패 주소 `/login?error`는 상대 경로라 프록시 뒤에서 API 호스트로 떨어질 수 있어 절대 주소로 고정). 로그아웃 → 204.
 

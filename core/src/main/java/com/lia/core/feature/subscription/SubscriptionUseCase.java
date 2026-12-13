@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.lia.core.auth.AccountNotFoundException;
 import com.lia.core.feature.subscription.LawSubscriptionStore.SubscribedLaw;
 import com.lia.core.lawdata.UnknownLawException;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * 법령 구독 유스케이스(D74) — 알림 시점 검증, 저장소 결과를 예외로. Spring 애노테이션 없음: {@code config/UserConfig} 의 {@code @Bean}.
@@ -26,14 +27,14 @@ public class SubscriptionUseCase {
     /**
      * 만들거나 시점 변경(멱등).
      *
-     * @throws IllegalArgumentException 허용 밖 시점·누락 — web 이 400
+     * @throws InvalidInputException 허용 밖 시점·누락 — web 이 400
      * @throws UnknownLawException      저장된 버전이 없는 법령 — 404
      * @throws SubscriptionLimitException 한도 초과 — 409
      * @throws AccountNotFoundException 세션의 계정이 없음 — 401
      */
     public void subscribe(UUID userId, String lawId, Integer notifyBefore) {
         if (notifyBefore == null || !NOTIFY_BEFORE_DAYS.contains(notifyBefore)) {
-            throw new IllegalArgumentException("notifyBefore 는 0·1·7·30 중 하나여야 합니다.");
+            throw new InvalidInputException("notifyBefore 는 0·1·7·30 중 하나여야 합니다.");
         }
         switch (store.subscribe(userId, lawId, notifyBefore)) {
             case SUBSCRIBED, UPDATED -> { }

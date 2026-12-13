@@ -40,7 +40,7 @@ Auth.md 인가 표의 **구현이자 근거**. 매처는 위→아래 첫 매칭
 > **`anyRequest().authenticated()` 는 보안 경계다.** profile 규칙이 따로 있어도 실제 보호는 이 줄이 한다 — 바꿀 때 주의.
 
 ## 미인증 응답 (401)
-- `/api/**` 미인증 → **401 + `{"error": "unauthenticated", "message": ...}`**(`defaultAuthenticationEntryPointFor`, JSON 본문을 쓰는 entry point).
+- `/api/**` 미인증 → **401 `unauthenticated`**, CSRF 실패 → **403 `forbidden`**. 두 핸들러 모두 `HandlerExceptionResolver` 로 넘겨 `ApiExceptionHandler` 가 RFC 9457 문제 상세를 쓴다([[service-api-spec]] §4.1).
 - 이유: entry point를 안 정하면 기본 프로파일은 `Http403ForbiddenEntryPoint`(403), oauth 프로파일은 oauth2Login entry point(302 `/login`, HTML)로 떨어진다. SPA가 "로그인 안 됨"(401)과 "권한 없음"(403)을 구분하려면 API는 상태코드여야 한다.
 - **본문 모양은 하나다** — 익명 401, 삭제된 계정을 가리키는 세션의 401(아래), 유스케이스의 `AccountNotFoundException` 401이 모두 같은 `{error: unauthenticated}`. SPA는 401 하나만 처리하면 된다.
 - `/api/**` 밖의 경로는 기본 entry point를 따른다(oauth 프로파일에서 브라우저 로그인 유도).

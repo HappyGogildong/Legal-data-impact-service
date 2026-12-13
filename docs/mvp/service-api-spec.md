@@ -269,7 +269,7 @@ GET /api/v1/laws?from=2026-10-25&to=2026-11-24&limit=20&cursor=MjAyNi0xMS0wMXwwM
 - 조건: 상태 `시행예정` · 시행일 ≥ **오늘(서울)** · `from`(선택) 이후 · `to`(선택) 이전(포함). `from`이 오늘보다 이르면 오늘부터.
 - 정렬 `effectiveDate`, `lawId` 오름차순. **키셋 커서** — 마지막 행의 `(effectiveDate, lawId)`를 불투명 문자열로 준다. 클라이언트는 해석하지 않고 그대로 돌려보낸다.
 - `limit` 기본 20, 1~50.
-- `400`: 날짜 형식 오류(`YYYY-MM-DD` 아님·달력에 없음), `from > to`, 잘못된 커서, `limit` 범위 밖. 본문 `{ "error": "bad_request", "message": "…" }`.
+- `400`: 날짜 형식 오류(`YYYY-MM-DD` 아님·달력에 없음), `from > to`, 잘못된 커서, `limit` 범위 밖. 본문 `{ …, "error": "bad_request", "detail": "…" }`(§4.1).
 - 분야 필터는 아직 없다(분류 데이터 없음). 법령 발견 #19(D70)도 분야 필터 없이 들어갔고, 분야 필터는 분류 데이터가 생길 때 정한다.
 
 ### 3.2 `GET /laws/{lawId}` — 시행예정본 목록 (D43)
@@ -287,7 +287,7 @@ GET /api/v1/laws?from=2026-10-25&to=2026-11-24&limit=20&cursor=MjAyNi0xMS0wMXwwM
 }
 ```
 
-- `404`: 그 `lawId`의 버전이 하나도 없음. 본문 `{ "error": "not_found", "message": "…" }`.
+- `404`: 그 `lawId`의 버전이 하나도 없음. 본문 `{ …, "error": "not_found", "detail": "…" }`(§4.1).
 
 ### 3.3 `GET /laws/{lawId}/{efYd}` — 법령 상세 (S05)
 
@@ -484,21 +484,36 @@ GET /api/v1/laws/trending?window=week&limit=10
 
 해소 4상태는 **정상 결과(200)** 다. 아래는 시스템 오류.
 
-| 코드 | status | 의미 |
+모든 오류 본문은 **RFC 9457 문제 상세**(`application/problem+json`)다. 경로가 어디든(컨트롤러·보안 필터·Boot 오류 포워드) 같은 모양이다(D92).
+
+```jsonc
+{ "type": "about:blank", "title": "Conflict", "status": 409,
+  "detail": "북마크는 최대 100개까지 저장할 수 있어요.",   // 사람이 읽는 문장 — 화면에 그대로 써도 되는 것만
+  "instance": "/api/v1/bookmarks/001809",
+  "error": "bookmark_limit" }                              // 기계가 분기하는 코드(확장 필드)
+```
+
+- `error` 는 아래 표의 코드다. 표에 없는 프레임워크 오류는 HTTP 상태 이름을 소문자로 쓴다(`method_not_allowed`·`unsupported_media_type` 등).
+- **클라이언트 입력 오류만 400** 이다. 서버 내부 오류(코드 버그·저장된 데이터 해석 실패)는 **500 `internal_server_error`** 이고, `detail` 은 고정 문구다 — 예외 메시지를 싣지 않는다.
+
+| 코드 | error | 의미 |
 |---|---|---|
 | 400 | `bad_request` | 스키마 위반·필수 파라미터 누락 · 상황 재생성의 위조·형식 위반 답(D71) |
 | 401 | `unauthenticated` | 인증 전용 엔드포인트(`/profile`·`/consents`·`/account`·`/bookmarks`·`/history`·`/subscriptions`·`/notifications`·`/analyses/action-revisions`)에 세션 없이 접근 |
+| 403 | `forbidden` | CSRF 토큰 없음·불일치(쓰기 요청) |
 | 404 | `not_found` | `lawId`/`efYd` 조합이 저장소에 없음 · 프로필 미생성 · 북마크할 법령이 저장소에 없음(`PUT /bookmarks/{lawId}`) · 이력이 없거나 남의 기록(`GET /history/{id}`) · 구독할 법령이 저장소에 없음(`PUT /subscriptions/{lawId}`) |
 | 409 | `consent_required` · `bookmark_limit` · `analysis_expired` · `history_limit` · `subscription_limit` | 현재 처리방침 버전의 프로필 동의 없이 `PUT /profile` (D61) · 사용자당 북마크 한도 초과 `PUT /bookmarks/{lawId}` (D72) · 저장할 분석 결과가 세션에 없음 `POST /history` (D73) · 이력 한도 초과 `POST /history` (D73) · 구독 한도 초과 `PUT /subscriptions/{lawId}` (D74) |
 | 422 | `insufficient_grounding` | 요청한 **모든** 차원이 인용검증 실패(일부만 실패면 200 + `unmet`) |
-| 429 | `anonymous_limit` · `rate_limited` | 오늘 익명 분석 상한(`lia.analysis.anonymous-daily-limit`, 기본 1,000, D81 — `message` 를 화면에 그대로) · 모델·출처 API 한도 |
+| 429 | `anonymous_limit` · `rate_limited` | 오늘 익명 분석 상한(`lia.analysis.anonymous-daily-limit`, 기본 1,000, D81 — `detail` 을 화면에 그대로) · 모델·출처 API 한도 |
+| 500 | `internal_server_error` | 서버 내부 오류 — 코드 버그·저장된 데이터 해석 실패(`detail` 은 고정 문구) |
 | 503 | `upstream_error` | 모델 API 장애 |
 
 > **프로필 미설정은 오류가 아니다.** `/analyses`는 익명·프로필 없음도 정상 처리하고 채울 수 없는 차원을 `unmet`으로 표기한다(부분 성공). 전면 차단(`409`)하지 않는 이유는 자연어 질의 모델에서 "일단 답을 주되 개인화는 프로필 입력을 유도"가 자연스럽기 때문이다.
 
 ```jsonc
-{ "status": "insufficient_grounding",
-  "message": "요청하신 내용을 뒷받침할 조문 근거를 찾지 못했습니다." }
+{ "type": "about:blank", "title": "Unprocessable Content", "status": 422,
+  "error": "insufficient_grounding",
+  "detail": "요청하신 내용을 뒷받침할 조문 근거를 찾지 못했습니다." }
 ```
 
 ### 4.2 그라운딩·인용 (불변)

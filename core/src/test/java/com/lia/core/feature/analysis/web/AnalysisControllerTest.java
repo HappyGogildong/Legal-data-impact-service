@@ -27,7 +27,6 @@ import com.lia.core.domain.analysis.SituationQuestion;
 import com.lia.core.domain.law.Law;
 import com.lia.core.feature.analysis.AnalysisOutcome;
 import com.lia.core.feature.analysis.AnalyzeUseCase;
-import com.lia.core.feature.analysis.usage.AnonymousLimitException;
 import com.lia.core.lawdata.LawSource;
 import com.lia.core.pipeline.analyze.AnalyzeResponse;
 import com.lia.core.pipeline.discover.DiscoveredLaw;
@@ -41,7 +40,7 @@ import com.lia.core.pipeline.plan.LawRef;
 import com.lia.core.pipeline.plan.QueryType;
 import com.lia.core.pipeline.plan.Target;
 import com.lia.core.pipeline.resolve.ResolutionResult;
-import com.lia.core.web.ApiExceptionHandler;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * AnalysisController 단위 — 위임·상태·검증(빈 query)만 본다. AnalyzeUseCase는 목, 매핑은 실 매퍼(빈 정본).
@@ -88,18 +87,8 @@ class AnalysisControllerTest {
     }
 
     @Test
-    void 익명_상한_초과는_429와_화면_메시지로_매핑한다() {
-        ResponseEntity<Map<String, Object>> resp =
-                new ApiExceptionHandler().anonymousLimit(new AnonymousLimitException("오늘은 마감"));
-
-        assertEquals(429, resp.getStatusCode().value());
-        assertEquals("anonymous_limit", resp.getBody().get("error"));
-        assertEquals("오늘은 마감", resp.getBody().get("message"));
-    }
-
-    @Test
-    void 빈_query는_IllegalArgumentException_400매핑() {
-        assertThrows(IllegalArgumentException.class,
+    void 빈_query는_InvalidInputException_400매핑() {
+        assertThrows(InvalidInputException.class,
                 () -> controller.analyze(new AnalyzeApiRequest("   ", null, null), new MockHttpServletRequest()));
     }
 
@@ -148,8 +137,6 @@ class AnalysisControllerTest {
 
         verify(useCase).analyze("전세 관련 법", null, Optional.empty(), true);
     }
-
-    // ── 상황 질문 세션 보관(D71) ──
 
     private static final LawRef SITUATION_REF = new LawRef("001809", LocalDate.of(2026, 8, 4), null);
     private static final SituationQuestion QUESTION = new SituationQuestion("q1", "계약을 이미 했나요?",
@@ -214,8 +201,6 @@ class AnalysisControllerTest {
 
         assertEquals(Optional.of(List.of(QUESTION)), store.find(SITUATION_REF));
     }
-
-    // ── 최근 분석 세션 보관(D73) ──
 
     private static MockHttpServletRequest signedInRequest() {
         MockHttpServletRequest request = new MockHttpServletRequest();

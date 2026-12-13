@@ -42,9 +42,9 @@ describe("api 클라이언트", () => {
 });
 
 describe("unwrap", () => {
-  it("실패 응답은 서버 message 를 담은 ApiError", () => {
+  it("실패 응답은 서버 문제 상세의 detail 을 담은 ApiError", () => {
     const failed = {
-      error: { error: "bad_request", message: "query는 필수입니다." },
+      error: { status: 400, error: "bad_request", detail: "query는 필수입니다." },
       response: new Response(null, { status: 400 }),
     };
     expect(() => unwrap(failed)).toThrowError(
@@ -52,7 +52,7 @@ describe("unwrap", () => {
     );
   });
 
-  it("message 가 없으면 상태 코드로 설명", () => {
+  it("detail 이 없으면 상태 코드로 설명", () => {
     const failed = {
       error: undefined,
       response: new Response(null, { status: 502 }),

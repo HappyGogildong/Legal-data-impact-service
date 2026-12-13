@@ -58,7 +58,7 @@ related: ["components/web/BookmarkApi.md", "components/web/HistoryApi.md", "comp
 
 ```jsonc
 // PUT /api/v1/subscriptions/{lawId} → 409
-{ "error": "subscription_limit", "message": "구독은 최대 100개까지 할 수 있어요." }
+{ "error": "subscription_limit", "detail": "구독은 최대 100개까지 할 수 있어요." }
 ```
 - 인증 필수(익명 401), 쓰기(PUT·DELETE·POST)는 CSRF 토큰 필요(실패 403, [[SecurityConfig]]).
 - 구독 상태("알림 받는 중 · 7일 전")는 **목록 응답 하나로 판단**한다 — 단건 조회 API가 없다(북마크와 같은 방식).
@@ -133,7 +133,7 @@ ON CONFLICT (user_id, law_id, effective_date, notify_before) DO NOTHING
 | 한도 초과(`LIMIT`) | **409** `subscription_limit` — 403 이 아닌 이유: 403 은 CSRF 실패에도 쓰여 SPA 가 구분하지 못한다 |
 | 남의 알림 읽음 처리 | **204** — 아무것도 바꾸지 않는다(존재 여부를 알리지 않는다) |
 
-오류 본문 형식은 `{ "error": …, "message": … }`(`ApiExceptionHandler` 재사용).
+오류 본문은 RFC 9457 문제 상세(`error` 코드 + `detail`, [[service-api-spec]] §4.1 · `ApiExceptionHandler`).
 
 ## Side Effects
 - `law_subscriptions`·`notifications` 행 삽입·변경·삭제. `accounts` 삭제 시 `ON DELETE CASCADE` 로 함께 지워진다(D41, D74).

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.lia.core.domain.InvalidInputException;
 
 /**
  * {@code POST /api/v1/analyses/action-revisions} — 상황 질문에 답하면 대응 방안만 다시 만든다(D71).
@@ -40,10 +41,10 @@ public class ActionRevisionController {
     public ResponseEntity<ActionRevisionApiResponse> revise(@RequestBody ActionRevisionApiRequest req,
                                                             HttpServletRequest request) {
         if (req == null || req.lawRef() == null || req.lawRef().lawId() == null || req.lawRef().effectiveDate() == null) {
-            throw new IllegalArgumentException("lawRef(lawId·effectiveDate)는 필수입니다.");
+            throw new InvalidInputException("lawRef(lawId·effectiveDate)는 필수입니다.");
         }
         if (req.setId() == null || req.setId().isBlank()) {
-            throw new IllegalArgumentException("setId(질문 묶음 식별자)는 필수입니다.");
+            throw new InvalidInputException("setId(질문 묶음 식별자)는 필수입니다.");
         }
         RevisionOutcome outcome = useCase.revise(CurrentUser.userId(request), req.lawRef().toDomain(), req.setId(), req.answers(),
                 new HttpSessionSituationQuestions(request.getSession()));

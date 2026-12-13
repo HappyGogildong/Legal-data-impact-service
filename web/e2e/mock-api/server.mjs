@@ -183,7 +183,8 @@ createServer((request, response) => {
     return send(response, 200, detail(housing));
   }
   return send(response, 404, {
+    status: 404,
     error: "not_found",
-    message: "모의 데이터 없음",
+    detail: "모의 데이터 없음",
   });
 }).listen(PORT, () => console.log(`모의 API http://localhost:${PORT}`));
