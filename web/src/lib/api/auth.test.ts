@@ -22,7 +22,7 @@ describe("auth API", () => {
         json({ status: 409, error: "consent_required", detail: "동의 필요" }, 409),
     });
     await expect(saveProfile({ housingType: "전세" })).rejects.toEqual(
-      new ApiError(409, "동의 필요"),
+      new ApiError(409, "동의 필요", "consent_required"),
     );
   });
 

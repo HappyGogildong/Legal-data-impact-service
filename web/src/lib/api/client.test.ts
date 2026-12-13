@@ -48,7 +48,7 @@ describe("unwrap", () => {
       response: new Response(null, { status: 400 }),
     };
     expect(() => unwrap(failed)).toThrowError(
-      new ApiError(400, "query는 필수입니다."),
+      new ApiError(400, "query는 필수입니다.", "bad_request"),
     );
   });
 
@@ -58,5 +58,15 @@ describe("unwrap", () => {
       response: new Response(null, { status: 502 }),
     };
     expect(() => unwrap(failed)).toThrowError("요청 실패 (502)");
+  });
+
+  it("문제 상세의 error 코드를 ApiError.code 로 싣는다", () => {
+    const failed = {
+      error: { status: 429, error: "anonymous_limit", detail: "오늘은 마감" },
+      response: new Response(null, { status: 429 }),
+    };
+    expect(() => unwrap(failed)).toThrowError(
+      expect.objectContaining({ code: "anonymous_limit" }),
+    );
   });
 });

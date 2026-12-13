@@ -503,17 +503,16 @@ GET /api/v1/laws/trending?window=week&limit=10
 | 403 | `forbidden` | CSRF 토큰 없음·불일치(쓰기 요청) |
 | 404 | `not_found` | `lawId`/`efYd` 조합이 저장소에 없음 · 프로필 미생성 · 북마크할 법령이 저장소에 없음(`PUT /bookmarks/{lawId}`) · 이력이 없거나 남의 기록(`GET /history/{id}`) · 구독할 법령이 저장소에 없음(`PUT /subscriptions/{lawId}`) |
 | 409 | `consent_required` · `bookmark_limit` · `analysis_expired` · `history_limit` · `subscription_limit` | 현재 처리방침 버전의 프로필 동의 없이 `PUT /profile` (D61) · 사용자당 북마크 한도 초과 `PUT /bookmarks/{lawId}` (D72) · 저장할 분석 결과가 세션에 없음 `POST /history` (D73) · 이력 한도 초과 `POST /history` (D73) · 구독 한도 초과 `PUT /subscriptions/{lawId}` (D74) |
-| 422 | `insufficient_grounding` | 요청한 **모든** 차원이 인용검증 실패(일부만 실패면 200 + `unmet`) |
-| 429 | `anonymous_limit` · `rate_limited` | 오늘 익명 분석 상한(`lia.analysis.anonymous-daily-limit`, 기본 1,000, D81 — `detail` 을 화면에 그대로) · 모델·출처 API 한도 |
-| 500 | `internal_server_error` | 서버 내부 오류 — 코드 버그·저장된 데이터 해석 실패(`detail` 은 고정 문구) |
-| 503 | `upstream_error` | 모델 API 장애 |
+| 429 | `anonymous_limit` · `rate_limited` | 오늘 익명 분석 상한(`lia.analysis.anonymous-daily-limit`, 기본 1,000, D81 — `detail` 을 화면에 그대로) · 모델 API 한도(D93) |
+| 500 | `internal_server_error` | 서버 내부 오류 — 코드 버그·저장된 데이터 해석 실패·모델 API 가 거절한 우리 쪽 요청(키·권한·모델명·형식, D93)(`detail` 은 고정 문구) |
+| 503 | `upstream_error` | 모델 API 장애 — 5xx·과부하(529)·응답 없음(연결·시간 초과)·응답 해석 실패(D93) |
 
 > **프로필 미설정은 오류가 아니다.** `/analyses`는 익명·프로필 없음도 정상 처리하고 채울 수 없는 차원을 `unmet`으로 표기한다(부분 성공). 전면 차단(`409`)하지 않는 이유는 자연어 질의 모델에서 "일단 답을 주되 개인화는 프로필 입력을 유도"가 자연스럽기 때문이다.
 
 ```jsonc
-{ "type": "about:blank", "title": "Unprocessable Content", "status": 422,
-  "error": "insufficient_grounding",
-  "detail": "요청하신 내용을 뒷받침할 조문 근거를 찾지 못했습니다." }
+{ "type": "about:blank", "title": "Service Unavailable", "status": 503,
+  "error": "upstream_error",
+  "detail": "현재 API를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요." }
 ```
 
 ### 4.2 그라운딩·인용 (불변)

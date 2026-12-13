@@ -3,6 +3,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** 문제 상세의 `error` 코드. 같은 상태(429)를 원인별로 가를 때 쓴다. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -12,14 +14,14 @@ export class ApiError extends Error {
 type FetchResult<T> = { data?: T; error?: unknown; response: Response };
 
 function failure(error: unknown, response: Response): ApiError {
+  const body = typeof error === "object" && error !== null ? error : {};
   const detail =
-    typeof error === "object" &&
-    error !== null &&
-    "detail" in error &&
-    typeof error.detail === "string"
-      ? error.detail
+    "detail" in body && typeof body.detail === "string"
+      ? body.detail
       : `요청 실패 (${response.status})`;
-  return new ApiError(response.status, detail);
+  const code =
+    "error" in body && typeof body.error === "string" ? body.error : undefined;
+  return new ApiError(response.status, detail, code);
 }
 
 export function unwrap<T>({ data, error, response }: FetchResult<T>): T {
