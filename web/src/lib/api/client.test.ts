@@ -48,7 +48,7 @@ describe("unwrap", () => {
       response: new Response(null, { status: 400 }),
     };
     expect(() => unwrap(failed)).toThrowError(
-      new ApiError(400, "query는 필수입니다."),
+      new ApiError(400, "query는 필수입니다.", "bad_request"),
     );
   });
 
