@@ -105,14 +105,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.TOO_MANY_REQUESTS, "anonymous_limit", e.getMessage());
     }
 
-    /** 예외 메시지는 내부 정보라 응답에 싣지 않는다. */
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception e) {
         log.error("처리하지 못한 예외", e);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, codeOf(HttpStatus.INTERNAL_SERVER_ERROR), INTERNAL_DETAIL);
     }
 
-    /** 쿼리·경로 파라미터 형식 오류(예: limit=abc) — 원문 값은 싣지 않고 파라미터 이름만 알린다. */
     @Override
     protected ResponseEntity<Object> handleTypeMismatch(
             TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
