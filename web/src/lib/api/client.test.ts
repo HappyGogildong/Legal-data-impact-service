@@ -59,4 +59,14 @@ describe("unwrap", () => {
     };
     expect(() => unwrap(failed)).toThrowError("요청 실패 (502)");
   });
+
+  it("문제 상세의 error 코드를 ApiError.code 로 싣는다", () => {
+    const failed = {
+      error: { status: 429, error: "anonymous_limit", detail: "오늘은 마감" },
+      response: new Response(null, { status: 429 }),
+    };
+    expect(() => unwrap(failed)).toThrowError(
+      expect.objectContaining({ code: "anonymous_limit" }),
+    );
+  });
 });

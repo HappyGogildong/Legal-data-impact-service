@@ -202,6 +202,21 @@ describe("AskScreen", () => {
     expect(sessionStorage.getItem("lia.returnTo")).toBe("/ask");
   });
 
+  it("모델 API 한도(429 rate_limited) → 로그인 안내가 아니라 다시 시도(D93)", async () => {
+    setAsk({ query: "주택법 바뀌면?" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      json({ status: 429, error: "rate_limited", detail: "한도" }, 429),
+    );
+    renderScreen();
+
+    expect(
+      await screen.findByRole("button", { name: "다시 시도" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "로그인하기" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("미리 만든 설명이 없으면 안내와 함께 법령 상세로 보낸다(D80)", async () => {
     setAsk({ query: "주택법 쉬운 요약" });
     mockApi({
