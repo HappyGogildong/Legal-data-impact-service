@@ -24,6 +24,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.anthropic.core.JsonValue;
+import com.anthropic.core.http.Headers;
+import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.InternalServerException;
+import com.anthropic.errors.RateLimitException;
+import com.anthropic.errors.UnauthorizedException;
 import com.lia.core.domain.InvalidInputException;
 import com.lia.core.feature.analysis.usage.AnonymousLimitException;
 
@@ -54,6 +60,36 @@ class ApiExceptionHandlerTest {
         @PostMapping("/api/v1/analyses")
         void analyses() {
             throw new AnonymousLimitException("오늘은 마감");
+        }
+
+        @PostMapping("/api/v1/model-rate-limited")
+        void modelRateLimited() {
+            throw RateLimitException.builder()
+                    .headers(Headers.builder().build())
+                    .body(JsonValue.from(Map.of()))
+                    .build();
+        }
+
+        @PostMapping("/api/v1/model-overloaded")
+        void modelOverloaded() {
+            throw InternalServerException.builder()
+                    .statusCode(529)
+                    .headers(Headers.builder().build())
+                    .body(JsonValue.from(Map.of()))
+                    .build();
+        }
+
+        @PostMapping("/api/v1/model-timeout")
+        void modelTimeout() {
+            throw new AnthropicIoException("secret-io-detail");
+        }
+
+        @PostMapping("/api/v1/model-unauthorized")
+        void modelUnauthorized() {
+            throw UnauthorizedException.builder()
+                    .headers(Headers.builder().build())
+                    .body(JsonValue.from(Map.of()))
+                    .build();
         }
 
         @PostMapping("/api/v1/body")
@@ -130,5 +166,42 @@ class ApiExceptionHandlerTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error").value("anonymous_limit"))
                 .andExpect(jsonPath("$.detail").value("오늘은 마감"));
+    }
+
+    @Test
+    @DisplayName("모델 API 한도(429) → 429 rate_limited")
+    void 모델한도_429() throws Exception {
+        mvc.perform(post("/api/v1/model-rate-limited"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("rate_limited"))
+                .andExpect(jsonPath("$.detail").value("API 사용량 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."));
+    }
+
+    @Test
+    @DisplayName("모델 API 과부하(529) → 503 upstream_error")
+    void 모델과부하_503() throws Exception {
+        mvc.perform(post("/api/v1/model-overloaded"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("upstream_error"))
+                .andExpect(jsonPath("$.detail").value("현재 API를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."));
+    }
+
+    @Test
+    @DisplayName("모델 API 응답 없음(연결·시간 초과) → 503 upstream_error, 예외 메시지 미노출")
+    void 모델응답없음_503() throws Exception {
+        mvc.perform(post("/api/v1/model-timeout"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("upstream_error"))
+                .andExpect(jsonPath("$.detail").value("현재 API를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."))
+                .andExpect(content().string(not(containsString("secret-io-detail"))));
+    }
+
+    @Test
+    @DisplayName("모델 API 가 우리 요청을 거절(401 등 4xx) → 500 internal_server_error")
+    void 모델요청거절_500() throws Exception {
+        mvc.perform(post("/api/v1/model-unauthorized"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("internal_server_error"))
+                .andExpect(jsonPath("$.detail").value(ApiExceptionHandler.INTERNAL_DETAIL));
     }
 }
