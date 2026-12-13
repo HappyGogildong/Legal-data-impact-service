@@ -1,5 +1,6 @@
 package com.lia.core.web;
 
+import com.anthropic.errors.AnthropicIoException;
 import java.util.Locale;
 
 import org.slf4j.Logger;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import com.anthropic.errors.AnthropicException;
+import com.anthropic.errors.AnthropicServiceException;
 import com.lia.core.auth.AccountNotFoundException;
 import com.lia.core.domain.InvalidInputException;
 import com.lia.core.feature.analysis.usage.AnonymousLimitException;
@@ -29,6 +32,8 @@ import com.lia.core.feature.law.LawNotFoundException;
 import com.lia.core.feature.profile.ConsentRequiredException;
 import com.lia.core.feature.subscription.SubscriptionLimitException;
 import com.lia.core.lawdata.UnknownLawException;
+import com.openai.errors.OpenAIException;
+import com.openai.errors.OpenAIServiceException;
 
 /**
  * 모든 API 오류를 RFC 9457 문제 상세로([[service-api-spec]] §4.1, D92). 기계 분기 코드는 확장 필드 {@code error}.
@@ -103,6 +108,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AnonymousLimitException.class)
     ProblemDetail anonymousLimit(AnonymousLimitException e) {
         return problem(HttpStatus.TOO_MANY_REQUESTS, "anonymous_limit", e.getMessage());
+    }
+
+    @ExceptionHandler({AnthropicException.class, OpenAIException.class})
+    ProblemDetail modelApi(RuntimeException e) {
+        int status = e instanceof AnthropicServiceException a ? a.statusCode()
+                : e instanceof OpenAIServiceException o ? o.statusCode() : 503;
+
+        if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            log.warn("모델 API 한도", e);
+            return problem(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", "API 사용량 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.");
+        }
+        if (status >= 400 && status < 500) return unexpected(e);
+        log.warn("모델 API 장애", e);
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "upstream_error", "현재 API를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
     }
 
     @ExceptionHandler(Exception.class)
