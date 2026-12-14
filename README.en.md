@@ -9,7 +9,7 @@
 ![Java 21](https://img.shields.io/badge/Java-21-007396)
 ![Spring Boot 4.0](https://img.shields.io/badge/Spring%20Boot-4.0-6DB33F)
 ![Spring AI 2.0](https://img.shields.io/badge/Spring%20AI-2.0-6DB33F)
-![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
+![PostgreSQL 16 + pgvector](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791)
 ![Next.js](https://img.shields.io/badge/Next.js-web-000000)
 
 <table>
@@ -97,7 +97,7 @@ flowchart LR
 | Area | Used |
 |---|---|
 | Backend | Java 21 · Spring Boot 4.0 · Spring AI 2.0 · Spring Security (OAuth2: Google · Kakao · Naver) |
-| Data | PostgreSQL + pgvector · Flyway |
+| Data | PostgreSQL 16 + pgvector · Flyway |
 | Models | Claude (reasoning) · OpenAI embeddings |
 | Frontend | Next.js · Vitest · Playwright |
 | Observability | Micrometer · Prometheus · Grafana · Tempo |
