@@ -1,7 +1,7 @@
 ---
 title: 시작하기 — 온보딩 가이드
 status: Living
-date: 2026-11-24
+date: 2026-12-14
 tags: [onboarding, start-here, guide]
 ---
 
@@ -14,12 +14,12 @@ tags: [onboarding, start-here, guide]
 
 **스택(v0.6, D35):** Java Spring **Boot 4.0 + Spring AI 2.0** 단일 애플리케이션(수집·해석 파이프라인+도메인+REST) + TypeScript 웹. 저장소는 단일 Postgres+pgvector. 추론=Claude Opus 5.5 API(D68), 임베딩=OpenAI `text-embedding-3-small`(D32). 운영은 AWS EC2+RDS(D63)와 Vercel 웹(D64).
 
-## 현재 스냅샷 (2026-11-24)
+## 현재 스냅샷 (2026-12-14)
 
 | 상태 | 내용 |
 |---|---|
-| ✅ 완료 | 수집·정규화·diff·색인 배치(D42·D62, 같은 시행일 공포본 병합 D85) · 분석 Layer A 선계산·Layer B 개인화(D67·D69) · 법령 발견(D70) · 대응 방안 상황 확인(D71) · 북마크·이력·구독 알림함(D72~D74) · 웹(Next.js) · 관측(Grafana 배치·호출 기록, D83) · **AWS 운영 투입**(EC2+RDS+Vercel, 백필·cron, 2026-11-16 — [[cloud-infra]]) · **자동 배포**(main 머지 → OIDC → SSM, D86, 2026-11-18) · RAG 오프라인 평가·운영 보고서(D83, [[rag-evaluation-framework]]) · 법령 이름 해소 개선(D87~D89) · 패키지 재배치·ArchUnit 의존 규칙(D90) |
-| 🔜 다음 | `llm_prices` 단가 입력 · 개인정보처리방침(#35) · ⑦c 이메일 발송(#32) · ⑦b 내 프로필 관련 구독(보류 — contextual retrieval 도입 때) |
+| ✅ 완료 | 수집·정규화·diff·색인 배치(D42·D62, 같은 시행일 공포본 병합 D85) · 분석 Layer A 선계산·Layer B 개인화(D67·D69) · 법령 발견(D70) · 대응 방안 상황 확인(D71) · 북마크·이력·구독 알림함(D72~D74) · 웹(Next.js) · 관측(Grafana 배치·호출 기록, D83) · **AWS 운영 투입**(EC2+RDS+Vercel, 백필·cron, 2026-11-16 — [[cloud-infra]]) · **자동 배포**(main 머지 → OIDC → SSM, D86, 2026-11-18) · RAG 오프라인 평가·운영 보고서(D83, [[rag-evaluation-framework]]) · 법령 이름 해소 개선(D87~D89) · 패키지 재배치·ArchUnit 의존 규칙(D90) · 영속 방식 확정(JdbcClient, D91) · 경보 11개(배치 6·서비스 5) · **부하 테스트**(k6, AWS 본 측정 2026-12-07 — 목표 100 VU 통과, 최대 안정 처리량 34.3 req/s, 무릎 800 VU, [[loadtest/README\|부하 테스트]]) · API 오류 응답 RFC 9457 통일(D92·D93) |
+| 🔜 다음 | 800 VU 무릎 개선·재측정(#134) · 개인정보처리방침(#35) · ⑦c 이메일 발송(#32) · ⑦b 내 프로필 관련 구독(보류 — contextual retrieval 도입 때) |
 | 📋 트래킹 | 진척 상세는 [[status]], 열린 일은 `gh issue list`(마일스톤 M1~M4) |
 
 레포: **github.com/HappyGogildong/Legal-data-impact-service** (이 폴더가 메인 작업 폴더)
@@ -28,7 +28,7 @@ tags: [onboarding, start-here, guide]
 1. **이 문서** (지금)
 2. `CLAUDE.md` (레포 루트) — 개발 규약·명령어·함정 모음 (AI 세션은 자동 로드)
 3. [[ARCHITECTURE|아키텍처 색인]] → 최신 스냅샷 [[v1.0-operating-service|v1.0]] — 시스템 구성도·실행 모드·코드 구조
-4. [[decision-log|결정 로그]] (D01~D90) — "왜 이렇게 됐나"를 한눈에
+4. [[decision-log|결정 로그]] (D01~D93) — "왜 이렇게 됐나"를 한눈에
 5. [[component-specs|컴포넌트 상세 스펙]] — 도메인 모델·계약·정합성
 6. [[analysis-prompt-spec|프롬프트 정의서]] — LLM 입력계약·응답 JSON·인용검증
 7. 참조: [[law-attributes|법령 속성]] · [[law-domain-basics|법령 도메인 기초]] · [[spring-migration|Spring 버전 변경점]]
@@ -46,12 +46,14 @@ tags: [onboarding, start-here, guide]
 |---|---|---|
 | `ARCHITECTURE.md` | 버전 색인 + ADR 매핑 + Changelog | living 색인 |
 | `architecture/` | 버전별 **동결 스냅샷**(현행 **v1.0**) | 수정 금지 |
-| `adr/` | ADR-001 + **decision-log**(D01~D90) | living |
+| `adr/` | ADR-001 + **decision-log**(D01~D93) | living |
 | `components/` | 클래스 스펙(계약·불변식·결정 의도) — 코드 패키지별 | living |
 | `product/` · `frontend/` | 기능 스펙·화면 계획 · 웹 스택·시각 디자인 | living |
 | `backend/` | 배포·클라우드 인프라·운영 명령·관측·비용 정책·동시성 | living |
 | `eval/` | RAG 평가 프레임워크 + 운영 보고서(`reports/`) | living |
+| `loadtest/` | 부하 테스트 기준·환경과 측정 결과 | living · 결과는 기록 |
 | `troubleshooting/` | 실제 문제의 원인 추적·해결 기록 | 기록 |
+| `verification/` | 테스트가 닿지 않는 성질의 검증 기록(TLA+ 모델 검사 등) | 기록 |
 | `status.md` · `achievements.md` | 구현 현황 · 성과와 사례 | living |
 | `mvp/` | 공개 API 스펙·RAG 파이프라인 구조·법령 API 응답 해부 (초기 MVP 범위 문서는 대체됨) | living |
 | `prompts/` | LLM 프롬프트 정의서(입력계약 12요소·JSON 스키마) | living |
