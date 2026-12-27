@@ -6,6 +6,7 @@
 #   lia eval [--lia.eval.*=…] — 오프라인 회귀 평가 1회(D83, 유료: Haiku·임베딩 — 수동 전용, cron 금지).
 #                               보고서는 표준 출력의 '{"config"' 로 시작하는 한 줄 + 사본 /var/lib/lia/eval/<날짜>-<태그7>.json.
 #                               종료 코드 0 통과 · 1 실패 · 3 회귀
+#   lia restore <덤프>        — 빈 DB 에 역할·확장·덤프·읽기 권한을 채운다(최초 구축·장애 복구)
 #   lia ps | lia logs <서비스>
 set -euo pipefail
 
@@ -53,6 +54,13 @@ case "$cmd" in
       || echo "eval-report: 사본 저장 실패 — 표준 출력의 보고서 줄을 쓴다" >&2
     exit "$eval_code"
     ;;
+  restore)
+    dump="${1:?사용법: lia restore <덤프 파일>}"
+    load_secrets
+    export LIA_IMAGE_TAG=none    # DB 만 띄운다 — 앱 이미지는 아직 정해지지 않았을 수 있다
+    compose up -d --wait db
+    bash "$DEPLOY/restore.sh" "$dump"
+    ;;
   ps)
     load_secrets    # compose 파일의 ${VAR:?} 검사를 통과하려면 값이 있어야 한다
     LIA_IMAGE_TAG="$(current_tag)"
@@ -67,7 +75,7 @@ case "$cmd" in
     compose logs --tail=200 "$service"
     ;;
   *)
-    echo "사용법: lia up <태그> | lia ingest <인자…> | lia eval [인자…] | lia ps | lia logs <서비스>" >&2
+    echo "사용법: lia up <태그> | lia ingest <인자…> | lia eval [인자…] | lia restore <덤프> | lia ps | lia logs <서비스>" >&2
     exit 64
     ;;
 esac
