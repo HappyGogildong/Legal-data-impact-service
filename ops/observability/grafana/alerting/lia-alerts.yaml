@@ -374,3 +374,33 @@ groups:
               expression: B
               conditions:
                 - evaluator: { type: gt, params: [26] }
+
+      - uid: lia-backup-stale
+        title: DB 백업 끊김 (26시간)
+        condition: C
+        for: 0s
+        noDataState: Alerting    # 한 번도 성공하지 않은 상태를 놓치지 않게
+        execErrState: Error
+        annotations:
+          summary: 26시간 안에 끝까지 성공한 DB 백업이 없다 — /var/log/lia/backup.log 에서 덤프·S3 업로드 중 어디서 실패했는지 본다.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (time() - push_time_seconds{job="lia-backup"}) / 3600
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [26] }

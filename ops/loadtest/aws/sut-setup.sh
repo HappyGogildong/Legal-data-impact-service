@@ -15,7 +15,7 @@ fi
 psql psql "host=$RDS dbname=lia user=postgres sslmode=require" -v ON_ERROR_STOP=1 -q < ops/loadtest/seed/seed.sql
 psql psql "host=$RDS dbname=lia user=postgres sslmode=require" -qc "vacuum analyze"
 
-export LIA_IMAGE_TAG=$TAG LIA_DB_HOST=$RDS SPRING_DATASOURCE_PASSWORD=$PW GRAFANA_DB_PASSWORD=$PW \
+export LIA_IMAGE_TAG=$TAG LIA_DB_HOST=$RDS LIA_DB_SSLMODE=require DB_MASTER_PASSWORD=$PW SPRING_DATASOURCE_PASSWORD=$PW GRAFANA_DB_PASSWORD=$PW \
   LAW_OC=loadtest OPENAI_API_KEY=mock ANTHROPIC_API_KEY=mock \
   LIA_DOMAIN=:80 FRONTEND_URL="http://$SUT_IP" OAUTH2_REDIRECT_BASE_URL="http://$SUT_IP" \
   GF_SECURITY_ADMIN_PASSWORD=$(openssl rand -hex 16) DISCORD_WEBHOOK_URL=http://127.0.0.1:9/disabled \

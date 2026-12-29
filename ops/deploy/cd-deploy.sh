@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LIA CD 서버 단계(D86) — SSM 문서 LIA-Deploy 가 git pull 뒤 실행한다. 손으로 실행해도 된다.
+# LIA CD 서버 단계(D86) — cd/ssh-deploy.sh 가 git pull 뒤 실행한다. 손으로 실행해도 된다.
 #   sudo bash ops/deploy/cd-deploy.sh <커밋 SHA 40자 | current> [auto|manual]
 # 태그·모드 검사 → 배치·평가가 끝나길 대기(최대 60분) → 배포 잠금(최대 10분, 다른 배포와 직렬화)
 #   → 태그 해석 → (auto 면) 이미 배포된 것보다 옛 SHA 인지 확인 → lia up → crontab 차이 경고 → 'DEPLOYED …' 한 줄.

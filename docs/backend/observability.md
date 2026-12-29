@@ -28,7 +28,7 @@ related:
 
 ## 1. 스택
 
-우리 런타임(Spring Boot 4.0)에 이미 붙는 표준 조합. 로컬은 도커 오버레이로, 운영은 EC2 한 대의 compose 로 띄운다(D63, [[cloud-infra]] §4).
+우리 런타임(Spring Boot 4.0)에 이미 붙는 표준 조합. 로컬은 도커 오버레이로, 운영은 서버 한 대의 compose 로 띄운다(D94, [[cloud-infra]] §4).
 
 | 층 | 도구 | 상태 | 비고 |
 |---|---|---|---|
@@ -36,7 +36,7 @@ related:
 | **추적** | **Micrometer Tracing** + **OpenTelemetry**(OTLP) → **Tempo** | ✅ 로컬·운영 | 요청당 분산 트레이스. 운영 샘플링 10%, 보존 72시간. ⚠️ Boot 4.0은 `spring-boot-starter-opentelemetry` + `management.opentelemetry.tracing.export.otlp.*` 필요([[003-boot4-tracing-autoconfig-moved\|003]]) |
 | **DB 기록** | 배치 실행·LLM 호출·질의 이벤트를 테이블에 쓰고 Grafana `lia-postgres` 로 조회 | ✅ 로컬·운영 | §1.2·§2(D83) |
 | **로그** | 구조화 JSON(Logback) → **Grafana Loki** · trace-id 상관 | ⬜ 미착수 | §4. 지금은 컨테이너 표준 출력과 배치 로그 파일뿐 |
-| **DB 지표** | **postgres_exporter** | 🟡 로컬만 | lock wait·deadlock·트랜잭션·커넥션. 운영 RDS 는 수집하지 않는다(RDS 기본 지표는 CloudWatch) |
+| **DB 지표** | **postgres_exporter** | 🟡 로컬만 | lock wait·deadlock·트랜잭션·커넥션. 운영 DB 는 수집하지 않는다 |
 | **컨테이너 자원** | **cAdvisor** | 🟡 로컬만 | 컨테이너별 CPU·스로틀링(`container_cpu_cfs_throttled_periods_total`)·메모리(`container_memory_working_set_bytes`) — 부하 테스트에서 core 컨테이너 한도를 본다. 라벨은 `id="/docker/<컨테이너 ID>"` 뿐이다(서비스 이름 없음 — `docker inspect -f '{{.Id}}'` 로 거른다). cgroup v2 는 컨테이너마다 cgroup 네임스페이스를 따로 줘 다른 컨테이너가 안 보이므로 `cgroup: host` 로 띄운다 |
 | **부하** | **k6** | ⬜ 미착수 | 시나리오 재현, before/after(§5) |
 
@@ -47,7 +47,7 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d d
 cd core && ./gradlew bootRun --args='--spring.profiles.active=demo'
 ```
 
-로컬 Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3200`. 설정: `ops/observability/`. 운영 Grafana 는 EC2 `127.0.0.1:3001` 에만 열리고 SSM 포트 포워딩으로 접속한다(익명 끔, [[ops-manual]] §1.3).
+로컬 Grafana `http://localhost:3001`(익명 Admin) · Prometheus `:9090` · Tempo `:3200`. 설정: `ops/observability/`. 운영 Grafana 는 서버 `127.0.0.1:3001` 에만 열리고 SSH 터널로 접속한다(익명 끔, [[ops-manual]] §1.3).
 
 ### 1.1 증분 1 — 구축 범위·상태 (2026-08-18)
 
@@ -339,7 +339,7 @@ node ops/loadtest/mock-oauth/verify.mjs http://localhost:18080 lia-loadtest-db-1
 
 1. ✅ Actuator + Micrometer + Prometheus 지표 노출(Boot 기본 + 커스텀).
 2. ✅ `docker-compose.observability.yml` — Prometheus·Grafana·Tempo·postgres-exporter(로컬). 운영은 `ops/deploy/docker-compose.prod.yml`(postgres-exporter 없음).
-3. ✅ Grafana 대시보드 4개: `LIA · Overview`(지연·JVM), `LIA · Requests`·`LIA · Token & Cost`(D83), `LIA · Batch`(D63). 경보 11개(배치 6·서비스 5, Discord).
+3. ✅ Grafana 대시보드 4개: `LIA · Overview`(지연·JVM), `LIA · Requests`·`LIA · Token & Cost`(D83), `LIA · Batch`(D63). 경보 12개(배치 6·서비스 6, Discord).
 4. 🟡 Micrometer Tracing + OTLP → Tempo ✅. 구조화 JSON 로그 → **Loki**(trace-id 상관) ⬜.
 5. 🟡 k6 스탬피드 시나리오 ✅(`stampede`) — 스탬피드 **관측** ⬜(기법 적용은 그 다음).
 
